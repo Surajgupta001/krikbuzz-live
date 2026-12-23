@@ -32,17 +32,23 @@ model User {
 }
 
 model Match {
-  id        String      @id @default(uuid())
-  title     String
-  teamA     String
-  teamB     String
-  status    MatchStatus @default(SCHEDULED)
-  createdAt DateTime    @default(now())
-  updatedAt DateTime    @updatedAt
+  id          String      @id @default(uuid())
+  title       String
+  teamA       String
+  teamB       String
+  venue       String?
+  format      String      @default("T20")
+  status      MatchStatus @default(SCHEDULED)
+  scheduledAt DateTime?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
 
   balls        Ball[]
   predictions  Prediction[]
   chatMessages ChatMessage[]
+
+  @@index([status, scheduledAt])
+  @@index([createdAt])
 }
 
 model Ball {
