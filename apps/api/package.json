@@ -10,6 +10,7 @@
         "prisma": "bunx prisma",
         "db:generate": "bunx prisma generate",
         "db:push": "bunx prisma db push",
+        "db:seed": "bun run prisma/seed.ts",
         "db:studio": "bunx prisma studio"
     },
     "dependencies": {
