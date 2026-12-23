@@ -18,6 +18,13 @@ enum MatchStatus {
   COMPLETED
 }
 
+enum PlayerRole {
+  BATSMAN
+  BOWLER
+  ALL_ROUNDER
+  WICKET_KEEPER
+}
+
 model User {
   id           String   @id @default(uuid())
   name         String
@@ -99,4 +106,42 @@ model ChatMessage {
   match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
 
   @@index([matchId, createdAt])
+}
+
+model Team {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  shortName String   @unique
+  country   String
+  logo      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  players Player[]
+
+  @@index([country])
+  @@index([createdAt])
+}
+
+model Player {
+  id           String     @id @default(uuid())
+  name         String
+  fullName     String?
+  country      String
+  dateOfBirth  DateTime?
+  role         PlayerRole
+  battingStyle String?
+  bowlingStyle String?
+  image        String?
+  teamId       String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  team Team? @relation(fields: [teamId], references: [id], onDelete: SetNull)
+
+  @@index([name])
+  @@index([country])
+  @@index([role])
+  @@index([teamId])
+  @@index([createdAt])
 }

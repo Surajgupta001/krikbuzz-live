@@ -14,6 +14,8 @@ import { authRouter } from "./modules/auth/auth.routes.js";
 import { matchRouter } from "./modules/matches/match.routes.js";
 import { ZodError } from "zod";
 import { AuthError } from "./modules/auth/auth.service.js";
+import teamRoutes from "./modules/teams/team.routes.js";
+import playerRoutes from "./modules/players/player.routes.js";
 
 export const app = express();
 
@@ -37,6 +39,8 @@ app.use(cookieParser());
 app.use("/api/health", healthRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/matches", matchRouter);
+app.use("/api/teams", teamRoutes);
+app.use("/api/players", playerRoutes);
 
 app.use((_req, res) => {
     res.status(404).json({
@@ -88,6 +92,31 @@ app.use(
                 error: {
                     code: "RESOURCE_NOT_FOUND",
                     message: "Requested resource was not found",
+                },
+            });
+            return;
+        }
+
+        const statusCode =
+            typeof error === "object" &&
+            error !== null &&
+            "statusCode" in error
+                ? (error as { statusCode?: unknown }).statusCode
+                : undefined;
+
+        if (typeof statusCode === "number") {
+            res.status(statusCode).json({
+                error: {
+                    code:
+                        statusCode === 404
+                            ? "NOT_FOUND"
+                            : statusCode === 409
+                              ? "CONFLICT"
+                              : "ERROR",
+                    message:
+                        error instanceof Error
+                            ? error.message
+                            : "Request failed",
                 },
             });
             return;
