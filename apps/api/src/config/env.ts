@@ -16,6 +16,10 @@ const envSchema = z.object({
     REDIS_URL: z.string().url(),
 
     WEB_ORIGIN: z.string().url().default("http://localhost:3000"),
+    JWT_SECRET: z.string().min(32),
+    JWT_ISSUER: z.string().default("krikbuzz-live"),
+    JWT_AUDIENCE: z.string().default("krikbuzz-users"),
+    JWT_EXPIRES_IN: z.string().default("15m"),
 });
 
 const parsed = envSchema.safeParse(process.env);

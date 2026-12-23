@@ -8,6 +8,13 @@ import { env } from "./config/env.js";
 import { logger } from "./lib/logger.js";
 import { healthRouter } from "./routes/health.routes.js";
 
+import cookieParser from "cookie-parser";
+
+import { authRouter } from "./modules/auth/auth.routes.js";
+import { matchRouter } from "./modules/matches/match.routes.js";
+import { ZodError } from "zod";
+import { AuthError } from "./modules/auth/auth.service.js";
+
 export const app = express();
 
 app.disable("x-powered-by");
@@ -25,7 +32,11 @@ app.use(express.json({ limit: "1mb" }));
 
 app.use(pinoHttp({ logger }));
 
+app.use(cookieParser());
+
 app.use("/api/health", healthRouter);
+app.use("/api/auth", authRouter);
+app.use("/api/matches", matchRouter);
 
 app.use((_req, res) => {
     res.status(404).json({
@@ -43,13 +54,52 @@ app.use(
         res: express.Response,
         _next: express.NextFunction
     ) => {
+        if (error instanceof ZodError) {
+            res.status(422).json({
+                error: {
+                    code: "VALIDATION_ERROR",
+                    message: "Request validation failed",
+                    details: error.issues.map((issue) => ({
+                        field: issue.path.join("."),
+                        message: issue.message,
+                    })),
+                },
+            });
+            return;
+        }
+
+        if (error instanceof AuthError) {
+            res.status(error.statusCode).json({
+                error: {
+                    code: error.code,
+                    message: error.message,
+                },
+            });
+            return;
+        }
+
+        if (
+            typeof error === "object" &&
+            error !== null &&
+            "code" in error &&
+            error.code === "P2025"
+        ) {
+            res.status(404).json({
+                error: {
+                    code: "RESOURCE_NOT_FOUND",
+                    message: "Requested resource was not found",
+                },
+            });
+            return;
+        }
+
         logger.error({ error }, "Unhandled request error");
 
         res.status(500).json({
             error: {
                 code: "INTERNAL_SERVER_ERROR",
-                message: "Something went wrong"
-            }
+                message: "Something went wrong",
+            },
         });
     }
 );
