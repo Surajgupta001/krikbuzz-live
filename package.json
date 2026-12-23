@@ -1,0 +1,26 @@
+{
+    "name": "krikbuzz-live",
+    "private": true,
+    "workspaces": [
+        "apps/*",
+        "packages/*"
+    ],
+    "scripts": {
+        "dev": "bun run --parallel dev:web dev:api",
+        "dev:web": "bun run --cwd apps/web dev",
+        "dev:api": "bun run --cwd apps/api dev",
+        "build": "bun run build:web && bun run build:api",
+        "build:web": "bun run --cwd apps/web build",
+        "build:api": "bun run --cwd apps/api build",
+        "lint:web": "bun run --cwd apps/web lint",
+        "db:generate": "bun run --cwd apps/api db:generate",
+        "db:push": "bun run --cwd apps/api db:push",
+        "db:studio": "bun run --cwd apps/api db:studio",
+        "infra:up": "docker compose up -d",
+        "infra:down": "docker compose down",
+        "infra:logs": "docker compose logs -f"
+    },
+    "devDependencies": {
+        "concurrently": "^10.1.0"
+    }
+}
