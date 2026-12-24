@@ -142,6 +142,13 @@ export async function getMatchById(id: string) {
                 orderBy: {
                     inningsNumber: "asc",
                 },
+                include: {
+                    battingTeam: true,
+                    bowlingTeam: true,
+                    striker: true,
+                    nonStriker: true,
+                    currentBowler: true,
+                },
             },
         },
     });
