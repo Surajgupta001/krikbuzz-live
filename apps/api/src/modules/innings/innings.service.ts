@@ -1,5 +1,6 @@
 import { prisma } from "../../lib/prisma.js";
 import type { Prisma } from "../../generated/prisma/client.js";
+import { emitToMatch } from "../../realtime/socket.js";
 import type { CreateInningsInput } from "./innings.types.js";
 
 export class InningsServiceError extends Error {
@@ -21,7 +22,7 @@ const inningsInclude = {
 } satisfies Prisma.InningsInclude;
 
 export async function createInnings(input: CreateInningsInput) {
-    return prisma.$transaction(async (tx) => {
+    const innings = await prisma.$transaction(async (tx) => {
         const match = await tx.match.findUnique({
             where: { id: input.matchId },
             include: {
@@ -169,6 +170,13 @@ export async function createInnings(input: CreateInningsInput) {
 
         return innings;
     });
+
+    emitToMatch(innings.matchId, "innings:started", {
+        inningsId: innings.id,
+        innings,
+    });
+
+    return innings;
 }
 
 export async function getInningsById(id: string) {

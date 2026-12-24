@@ -1,9 +1,12 @@
+import { createServer } from "node:http";
 
 import { app } from "./app.js";
 import { env } from "./config/env.js";
 import { logger } from "./lib/logger.js";
 import { prisma } from "./lib/prisma.js";
 import { redis } from "./lib/redis.js";
+
+import { initializeSocket, closeSocket } from "./realtime/socket.js";
 
 async function bootstrap() {
     try {
@@ -13,9 +16,17 @@ async function bootstrap() {
         await redis.connect();
         logger.info("Redis connection established");
 
-        const server = app.listen(env.API_PORT, env.API_HOST, () => {
+        const server = createServer(app);
+
+        initializeSocket(server);
+
+        server.listen(env.API_PORT, env.API_HOST, () => {
             logger.info(
-                `Krikbuzz API running at http://localhost:${env.API_PORT}`
+                `Krikbuzz API running at http://localhost:${env.API_PORT}`,
+            );
+
+            logger.info(
+                `Krikbuzz Socket.IO running on port ${env.API_PORT}`,
             );
         });
 
@@ -30,8 +41,9 @@ async function bootstrap() {
             server.close(async () => {
                 try {
                     await Promise.all([
+                        closeSocket(),
                         prisma.$disconnect(),
-                        redis.quit()
+                        redis.quit(),
                     ]);
 
                     logger.info("All connections closed");
@@ -49,8 +61,9 @@ async function bootstrap() {
         logger.fatal({ error }, "API bootstrap failed");
 
         await Promise.allSettled([
+            closeSocket(),
             prisma.$disconnect(),
-            redis.quit()
+            redis.quit(),
         ]);
 
         process.exit(1);
