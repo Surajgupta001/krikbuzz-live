@@ -97,6 +97,21 @@ app.use(
             return;
         }
 
+        if (
+            typeof error === "object" &&
+            error !== null &&
+            "code" in error &&
+            error.code === "P2002"
+        ) {
+            res.status(409).json({
+                error: {
+                    code: "CONFLICT",
+                    message: "A record with these unique values already exists",
+                },
+            });
+            return;
+        }
+
         const statusCode =
             typeof error === "object" &&
             error !== null &&

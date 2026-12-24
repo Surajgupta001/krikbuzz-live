@@ -18,9 +18,12 @@ export const createPlayerSchema = z.object({
     bowlingStyle: z.string().trim().max(100).optional().nullable(),
     image: z.string().url().optional().nullable(),
     teamId: z.string().uuid().optional().nullable(),
-});
+}).strict();
 
-export const updatePlayerSchema = createPlayerSchema.partial();
+export const updatePlayerSchema = createPlayerSchema.partial().strict().refine(
+    (data) => Object.keys(data).length > 0,
+    { message: "At least one field must be provided" },
+);
 
 export const listPlayersSchema = z.object({
     page: z.coerce.number().int().min(1).default(1),

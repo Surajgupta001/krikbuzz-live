@@ -1,7 +1,7 @@
 
 import type { z } from "zod";
 
-import { createMatchSchema, updateMatchSchema, listMatchesSchema, matchStatusSchema, matchFormatSchema } from "./match.schema.js";
+import {createMatchSchema, updateMatchSchema, listMatchesSchema, matchStatusSchema, matchFormatSchema } from "./match.schema.js";
 
 export type CreateMatchInput = z.infer<typeof createMatchSchema>;
 
