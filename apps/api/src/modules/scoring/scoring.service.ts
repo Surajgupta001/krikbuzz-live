@@ -1,5 +1,7 @@
+
 import { prisma } from "../../lib/prisma.js";
 import type { RecordBallInput } from "./scoring.types.js";
+import { emitToMatch } from "../../realtime/socket.js";
 
 export class ScoringError extends Error {
     constructor(
@@ -51,11 +53,15 @@ function buildCommentary(data: {
     return `${data.batterRuns} run(s) scored.`;
 }
 
+// ============================================================
+// RECORD BALL
+// ============================================================
+
 export async function recordBall(
     inningsId: string,
     input: RecordBallInput,
 ) {
-    return prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
         const innings = await tx.innings.findUnique({
             where: { id: inningsId },
             include: {
@@ -91,12 +97,18 @@ export async function recordBall(
         const bowlerId = input.bowlerId ?? innings.currentBowlerId;
 
         if (!bowlerId) {
-            throw new ScoringError("Select a bowler before recording a delivery", 409);
+            throw new ScoringError(
+                "Select a bowler before recording a delivery",
+                409,
+            );
         }
 
         const bowler = await tx.player.findUnique({
             where: { id: bowlerId },
-            select: { id: true, teamId: true },
+            select: {
+                id: true,
+                teamId: true,
+            },
         });
 
         if (!bowler || bowler.teamId !== innings.bowlingTeamId) {
@@ -127,9 +139,11 @@ export async function recordBall(
         if (input.isWicket) {
             if (
                 input.extraType === "NO_BALL" &&
-                !["RUN_OUT", "RETIRED_OUT", "OBSTRUCTING_FIELD"].includes(
-                    input.wicketType!,
-                )
+                ![
+                    "RUN_OUT",
+                    "RETIRED_OUT",
+                    "OBSTRUCTING_FIELD",
+                ].includes(input.wicketType!)
             ) {
                 throw new ScoringError(
                     "This dismissal is not allowed on a no-ball",
@@ -139,9 +153,11 @@ export async function recordBall(
 
             if (
                 input.extraType === "WIDE" &&
-                !["RUN_OUT", "STUMPED", "OBSTRUCTING_FIELD"].includes(
-                    input.wicketType!,
-                )
+                ![
+                    "RUN_OUT",
+                    "STUMPED",
+                    "OBSTRUCTING_FIELD",
+                ].includes(input.wicketType!)
             ) {
                 throw new ScoringError(
                     "This dismissal is not allowed on a wide",
@@ -150,8 +166,13 @@ export async function recordBall(
             }
 
             const replacement = await tx.player.findUnique({
-                where: { id: input.replacementBatterId! },
-                select: { id: true, teamId: true },
+                where: {
+                    id: input.replacementBatterId!,
+                },
+                select: {
+                    id: true,
+                    teamId: true,
+                },
             });
 
             if (
@@ -175,8 +196,12 @@ export async function recordBall(
 
             if (input.fielderId) {
                 const fielder = await tx.player.findUnique({
-                    where: { id: input.fielderId },
-                    select: { teamId: true },
+                    where: {
+                        id: input.fielderId,
+                    },
+                    select: {
+                        teamId: true,
+                    },
                 });
 
                 if (
@@ -191,24 +216,38 @@ export async function recordBall(
             }
         }
 
+        // ----------------------------------------------------
+        // EXTRAS AND TOTAL RUNS
+        // ----------------------------------------------------
+
         const isLegal =
             input.extraType !== "WIDE" &&
             input.extraType !== "NO_BALL";
 
         const wideRuns =
-            input.extraType === "WIDE" ? input.extraRuns + 1 : 0;
+            input.extraType === "WIDE"
+                ? input.extraRuns + 1
+                : 0;
 
         const noBallRuns =
-            input.extraType === "NO_BALL" ? input.extraRuns + 1 : 0;
+            input.extraType === "NO_BALL"
+                ? input.extraRuns + 1
+                : 0;
 
         const byeRuns =
-            input.extraType === "BYE" ? input.extraRuns : 0;
+            input.extraType === "BYE"
+                ? input.extraRuns
+                : 0;
 
         const legByeRuns =
-            input.extraType === "LEG_BYE" ? input.extraRuns : 0;
+            input.extraType === "LEG_BYE"
+                ? input.extraRuns
+                : 0;
 
         const penaltyRuns =
-            input.extraType === "PENALTY" ? input.extraRuns : 0;
+            input.extraType === "PENALTY"
+                ? input.extraRuns
+                : 0;
 
         const extras =
             wideRuns +
@@ -219,7 +258,10 @@ export async function recordBall(
 
         const totalRuns = input.batterRuns + extras;
 
-        // Odd runs rotate the strike.
+        // ----------------------------------------------------
+        // STRIKE ROTATION
+        // ----------------------------------------------------
+
         let nextStrikerId = strikerId;
         let nextNonStrikerId = nonStrikerId;
 
@@ -239,10 +281,16 @@ export async function recordBall(
             }
         }
 
-        const nextLegalBalls = innings.legalBalls + (isLegal ? 1 : 0);
-        const overCompleted = isLegal && nextLegalBalls % 6 === 0;
+        // ----------------------------------------------------
+        // OVER CALCULATION
+        // ----------------------------------------------------
 
-        // At the end of an over, the batters change ends.
+        const nextLegalBalls =
+            innings.legalBalls + (isLegal ? 1 : 0);
+
+        const overCompleted =
+            isLegal && nextLegalBalls % 6 === 0;
+
         if (overCompleted) {
             [nextStrikerId, nextNonStrikerId] = [
                 nextNonStrikerId,
@@ -251,11 +299,20 @@ export async function recordBall(
         }
 
         const previousBalls = await tx.ball.count({
-            where: { matchId: innings.matchId },
+            where: {
+                matchId: innings.matchId,
+            },
         });
 
-        const ballInOver = (innings.legalBalls % 6) + 1;
-        const over = Math.floor(innings.legalBalls / 6);
+        const ballInOver =
+            (innings.legalBalls % 6) + 1;
+
+        const over =
+            Math.floor(innings.legalBalls / 6);
+
+        // ----------------------------------------------------
+        // COMMENTARY
+        // ----------------------------------------------------
 
         const commentary = buildCommentary({
             batterRuns: input.batterRuns,
@@ -270,6 +327,10 @@ export async function recordBall(
                     : innings.nonStriker?.name
                 : undefined,
         });
+
+        // ----------------------------------------------------
+        // CREATE BALL RECORD
+        // ----------------------------------------------------
 
         const ball = await tx.ball.create({
             data: {
@@ -300,11 +361,21 @@ export async function recordBall(
             },
         });
 
+        // ----------------------------------------------------
+        // UPDATE INNINGS SCORE
+        // ----------------------------------------------------
+
         const updatedInnings = await tx.innings.update({
-            where: { id: innings.id },
+            where: {
+                id: innings.id,
+            },
             data: {
-                totalRuns: { increment: totalRuns },
-                wickets: { increment: input.isWicket ? 1 : 0 },
+                totalRuns: {
+                    increment: totalRuns,
+                },
+                wickets: {
+                    increment: input.isWicket ? 1 : 0,
+                },
                 legalBalls: nextLegalBalls,
                 strikerId: nextStrikerId,
                 nonStrikerId: nextNonStrikerId,
@@ -319,10 +390,21 @@ export async function recordBall(
             },
         });
 
+        // ----------------------------------------------------
+        // CHECK INNINGS COMPLETION
+        // ----------------------------------------------------
+
         const allOut = updatedInnings.wickets >= 10;
 
         const matchFormat = innings.match.format;
-        const maxOvers = matchFormat === "T20" ? 20 : matchFormat === "ODI" ? 50 : null;
+
+        const maxOvers =
+            matchFormat === "T20"
+                ? 20
+                : matchFormat === "ODI"
+                    ? 50
+                    : null;
+
         const oversFinished =
             maxOvers !== null &&
             updatedInnings.legalBalls >= maxOvers * 6;
@@ -331,30 +413,129 @@ export async function recordBall(
             updatedInnings.target !== null &&
             updatedInnings.totalRuns >= updatedInnings.target;
 
-        if (allOut || oversFinished || targetReached) {
-            await tx.innings.update({
-                where: { id: innings.id },
-                data: { status: "COMPLETED" },
+        const inningsCompleted =
+            allOut || oversFinished || targetReached;
+
+        let finalInnings = updatedInnings;
+
+        if (inningsCompleted) {
+            finalInnings = await tx.innings.update({
+                where: {
+                    id: innings.id,
+                },
+                data: {
+                    status: "COMPLETED",
+                },
+                include: {
+                    battingTeam: true,
+                    bowlingTeam: true,
+                    striker: true,
+                    nonStriker: true,
+                    currentBowler: true,
+                },
             });
         }
 
         return {
             ball,
-            innings: updatedInnings,
+            innings: finalInnings,
             overCompleted,
-            inningsCompleted: allOut || oversFinished || targetReached,
+            inningsCompleted,
         };
     });
+
+    // ========================================================
+    // SOCKET.IO BROADCASTING
+    // Runs only after the database transaction commits.
+    // ========================================================
+
+    emitToMatch(
+        result.innings.matchId,
+        "score:updated",
+        {
+            inningsId,
+            ball: result.ball,
+            innings: result.innings,
+            overCompleted: result.overCompleted,
+            inningsCompleted: result.inningsCompleted,
+        },
+    );
+
+    if (result.ball.isWicket) {
+        emitToMatch(
+            result.innings.matchId,
+            "wicket:fallen",
+            {
+                inningsId,
+                ball: result.ball,
+                innings: result.innings,
+            },
+        );
+    }
+
+    if (result.ball.batterRuns === 4) {
+        emitToMatch(
+            result.innings.matchId,
+            "boundary:four",
+            {
+                inningsId,
+                ball: result.ball,
+            },
+        );
+    }
+
+    if (result.ball.batterRuns === 6) {
+        emitToMatch(
+            result.innings.matchId,
+            "boundary:six",
+            {
+                inningsId,
+                ball: result.ball,
+            },
+        );
+    }
+
+    if (result.overCompleted) {
+        emitToMatch(
+            result.innings.matchId,
+            "over:completed",
+            {
+                inningsId,
+                innings: result.innings,
+            },
+        );
+    }
+
+    if (result.inningsCompleted) {
+        emitToMatch(
+            result.innings.matchId,
+            "innings:completed",
+            {
+                inningsId,
+                innings: result.innings,
+            },
+        );
+    }
+
+    return result;
 }
+
+// ============================================================
+// GET SCORECARD
+// ============================================================
 
 export async function getScorecard(inningsId: string) {
     const innings = await prisma.innings.findUnique({
-        where: { id: inningsId },
+        where: {
+            id: inningsId,
+        },
         include: {
             battingTeam: true,
             bowlingTeam: true,
             balls: {
-                orderBy: { seq: "asc" },
+                orderBy: {
+                    seq: "asc",
+                },
                 include: {
                     striker: true,
                     bowler: true,
@@ -369,22 +550,32 @@ export async function getScorecard(inningsId: string) {
         throw new ScoringError("Innings not found", 404);
     }
 
-    const batting = new Map<string, {
-        player: unknown;
-        runs: number;
-        balls: number;
-        fours: number;
-        sixes: number;
-    }>();
+    const batting = new Map<
+        string,
+        {
+            player: unknown;
+            runs: number;
+            balls: number;
+            fours: number;
+            sixes: number;
+        }
+    >();
 
-    const bowling = new Map<string, {
-        player: unknown;
-        runs: number;
-        wickets: number;
-        balls: number;
-    }>();
+    const bowling = new Map<
+        string,
+        {
+            player: unknown;
+            runs: number;
+            wickets: number;
+            balls: number;
+        }
+    >();
 
     for (const ball of innings.balls) {
+        // ----------------------------------------------------
+        // BATTING FIGURES
+        // ----------------------------------------------------
+
         if (ball.strikerId) {
             const current = batting.get(ball.strikerId) ?? {
                 player: ball.striker,
@@ -396,12 +587,24 @@ export async function getScorecard(inningsId: string) {
 
             current.runs += ball.batterRuns;
 
-            if (ball.isLegal) current.balls += 1;
-            if (ball.batterRuns === 4) current.fours += 1;
-            if (ball.batterRuns === 6) current.sixes += 1;
+            if (ball.isLegal) {
+                current.balls += 1;
+            }
+
+            if (ball.batterRuns === 4) {
+                current.fours += 1;
+            }
+
+            if (ball.batterRuns === 6) {
+                current.sixes += 1;
+            }
 
             batting.set(ball.strikerId, current);
         }
+
+        // ----------------------------------------------------
+        // BOWLING FIGURES
+        // ----------------------------------------------------
 
         if (ball.bowlerId) {
             const current = bowling.get(ball.bowlerId) ?? {
@@ -411,14 +614,28 @@ export async function getScorecard(inningsId: string) {
                 balls: 0,
             };
 
-            current.runs += ball.totalRuns - ball.byeRuns - ball.legByeRuns - ball.penaltyRuns;
+            // Byes, leg-byes and penalty runs are not charged
+            // to the bowler.
+            current.runs +=
+                ball.totalRuns -
+                ball.byeRuns -
+                ball.legByeRuns -
+                ball.penaltyRuns;
 
-            if (ball.isLegal) current.balls += 1;
+            if (ball.isLegal) {
+                current.balls += 1;
+            }
+
+            // Bowler-credited dismissals only.
             if (
                 ball.isWicket &&
-                ["BOWLED", "CAUGHT", "LBW", "STUMPED", "HIT_WICKET"].includes(
-                    ball.wicketType ?? "",
-                )
+                [
+                    "BOWLED",
+                    "CAUGHT",
+                    "LBW",
+                    "STUMPED",
+                    "HIT_WICKET",
+                ].includes(ball.wicketType ?? "")
             ) {
                 current.wickets += 1;
             }
@@ -440,8 +657,10 @@ export async function getScorecard(inningsId: string) {
             status: innings.status,
             target: innings.target,
         },
+
         batting: Array.from(batting.values()),
         bowling: Array.from(bowling.values()),
+
         commentary: innings.balls.map((ball) => ({
             id: ball.id,
             over: `${ball.over}.${ball.ballInOver}`,
@@ -452,42 +671,58 @@ export async function getScorecard(inningsId: string) {
     };
 }
 
+// ============================================================
+// UNDO LATEST DELIVERY
+// ============================================================
+
 export async function undoLastBall(inningsId: string) {
-    return prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
         const innings = await tx.innings.findUnique({
-            where: { id: inningsId },
+            where: {
+                id: inningsId,
+            },
         });
 
         if (!innings) {
             throw new ScoringError("Innings not found", 404);
         }
 
-        if (innings.status === "COMPLETED") {
-            throw new ScoringError(
-                "Cannot undo a ball after innings completion",
-                409,
-            );
-        }
-
         const lastBall = await tx.ball.findFirst({
-            where: { inningsId },
-            orderBy: { seq: "desc" },
+            where: {
+                inningsId,
+            },
+            orderBy: {
+                seq: "desc",
+            },
         });
 
         if (!lastBall) {
-            throw new ScoringError("No delivery available to undo", 404);
+            throw new ScoringError(
+                "No delivery available to undo",
+                404,
+            );
         }
 
         await tx.ball.delete({
-            where: { id: lastBall.id },
+            where: {
+                id: lastBall.id,
+            },
         });
 
         const updated = await tx.innings.update({
-            where: { id: inningsId },
+            where: {
+                id: inningsId,
+            },
             data: {
-                totalRuns: { decrement: lastBall.totalRuns },
-                wickets: { decrement: lastBall.isWicket ? 1 : 0 },
-                legalBalls: { decrement: lastBall.isLegal ? 1 : 0 },
+                totalRuns: {
+                    decrement: lastBall.totalRuns,
+                },
+                wickets: {
+                    decrement: lastBall.isWicket ? 1 : 0,
+                },
+                legalBalls: {
+                    decrement: lastBall.isLegal ? 1 : 0,
+                },
                 strikerId: lastBall.strikerId,
                 nonStrikerId: lastBall.nonStrikerId,
                 currentBowlerId: lastBall.bowlerId,
@@ -508,4 +743,17 @@ export async function undoLastBall(inningsId: string) {
             undoneBall: lastBall,
         };
     });
+
+    // Broadcast the correction after successful commit.
+    emitToMatch(
+        result.innings.matchId,
+        "score:corrected",
+        {
+            inningsId,
+            innings: result.innings,
+            undoneBall: result.undoneBall,
+        },
+    );
+
+    return result;
 }
