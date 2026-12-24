@@ -57,7 +57,7 @@ export async function signup(input: SignupInput) {
                 name: input.name,
                 email: input.email,
                 passwordHash,
-                role: input.role,
+                role: Role.FAN,
             },
         });
 

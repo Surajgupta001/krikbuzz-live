@@ -6,8 +6,7 @@ export const signupSchema = z.object({
         (value) => value.toLowerCase()
     ),
     password: z.string().min(10).max(128),
-    role: z.enum(["FAN", "ADMIN"]).default("FAN"),
-});
+}).strict();
 
 export const loginSchema = z.object({
     email: z.string().trim().email().max(254).transform(

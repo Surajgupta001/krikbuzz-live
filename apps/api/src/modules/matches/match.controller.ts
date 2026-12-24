@@ -1,12 +1,12 @@
 
-import type { Request, Response, NextFunction } from "express";
-import { createMatchSchema, listMatchesSchema, updateMatchSchema } from "./match.schema.js";
-import { createMatch, getMatches, getMatchById, updateMatch } from "./match.service.js";
+import type {Request, Response, NextFunction} from "express";
 import { z } from "zod";
+import {createMatchSchema, listMatchesSchema, updateMatchSchema} from "./match.schema.js";
+import {createMatch, getMatches, getMatchById, updateMatch } from "./match.service.js";
 
 /**
  * Create a new match.
- * ADMIN only (enforced by route middleware).
+ * ADMIN only.
  */
 export async function createMatchController(req: Request, res: Response, next: NextFunction) {
     try {
@@ -28,7 +28,6 @@ export async function createMatchController(req: Request, res: Response, next: N
  * Get paginated matches.
  * Public endpoint.
  */
-
 export async function listMatchesController(req: Request, res: Response, next: NextFunction) {
     try {
         const query = listMatchesSchema.parse(req.query);
@@ -43,7 +42,6 @@ export async function listMatchesController(req: Request, res: Response, next: N
         next(error);
     }
 }
-
 
 /**
  * Get match details.
@@ -77,7 +75,7 @@ export async function getMatchController(req: Request, res: Response, next: Next
 
 /**
  * Update match information.
- * ADMIN only (enforced by route middleware).
+ * ADMIN only.
  */
 export async function updateMatchController(req: Request, res: Response, next: NextFunction) {
     try {

@@ -6,9 +6,12 @@ export const createTeamSchema = z.object({
     shortName: z.string().trim().min(2).max(10),
     country: z.string().trim().min(2).max(100),
     logo: z.string().url().optional().nullable(),
-});
+}).strict();
 
-export const updateTeamSchema = createTeamSchema.partial();
+export const updateTeamSchema = createTeamSchema.partial().strict().refine(
+    (data) => Object.keys(data).length > 0,
+    { message: "At least one field must be provided" },
+);
 
 export const listTeamsSchema = z.object({
     page: z.coerce.number().int().min(1).default(1),
