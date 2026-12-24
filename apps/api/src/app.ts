@@ -16,6 +16,8 @@ import { ZodError } from "zod";
 import { AuthError } from "./modules/auth/auth.service.js";
 import teamRoutes from "./modules/teams/team.routes.js";
 import playerRoutes from "./modules/players/player.routes.js";
+import { inningsRouter } from "./modules/innings/innings.routes.js";
+import { scoringRouter } from "./modules/scoring/scoring.routes.js";
 
 export const app = express();
 
@@ -41,6 +43,8 @@ app.use("/api/auth", authRouter);
 app.use("/api/matches", matchRouter);
 app.use("/api/teams", teamRoutes);
 app.use("/api/players", playerRoutes);
+app.use("/api/innings", inningsRouter);
+app.use("/api/scoring", scoringRouter);
 
 app.use((_req, res) => {
     res.status(404).json({

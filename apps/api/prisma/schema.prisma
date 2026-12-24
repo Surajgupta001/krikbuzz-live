@@ -178,6 +178,8 @@ model Ball {
   dismissedPlayer Player? @relation("DismissedPlayer", fields: [dismissedPlayerId], references: [id], onDelete: SetNull)
   fielder         Player? @relation("Fielder", fields: [fielderId], references: [id], onDelete: SetNull)
 
+  commentary String?
+
   @@unique([matchId, seq])
   @@index([matchId, innings, over])
   @@index([inningsId, seq])
@@ -201,6 +203,7 @@ model Prediction {
   @@unique([userId, matchId, innings, over])
   @@index([matchId, innings, over])
 }
+
 model ChatMessage {
   id        String   @id @default(uuid())
   userId    String
@@ -234,6 +237,7 @@ model Team {
   @@index([country])
   @@index([createdAt])
 }
+
 model Player {
   id           String     @id @default(uuid())
   name         String
