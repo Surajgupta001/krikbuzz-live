@@ -2,6 +2,8 @@ import { prisma } from "../../lib/prisma.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { emitToMatch } from "../../realtime/socket.js";
 import type { CreateInningsInput } from "./innings.types.js";
+import { recalculateMatchResult } from "../matches/match-result.service.js";
+import { followOnLeadThreshold } from "../matches/match-result.calculator.js";
 
 export class InningsServiceError extends Error {
     constructor(
@@ -21,8 +23,13 @@ const inningsInclude = {
     currentBowler: true,
 } satisfies Prisma.InningsInclude;
 
-export async function createInnings(input: CreateInningsInput) {
+async function createInningsRecord(
+    input: CreateInningsInput,
+    followOn = false,
+) {
     const innings = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "Match" WHERE "id" = ${input.matchId} FOR UPDATE`;
+
         const match = await tx.match.findUnique({
             where: { id: input.matchId },
             include: {
@@ -77,29 +84,80 @@ export async function createInnings(input: CreateInningsInput) {
                 );
             }
         } else {
-            const firstInnings = match.innings[0];
-
-            if (!firstInnings) {
+            if (match.innings.length === 0) {
                 throw new InningsServiceError(
                     "Previous innings information is missing",
                     409,
                 );
             }
 
-            const expectedBattingTeamId = inningsNumber % 2 === 0 ? firstInnings.bowlingTeamId : firstInnings.battingTeamId;
-
-            const expectedBowlingTeamId = inningsNumber % 2 === 0 ? firstInnings.battingTeamId : firstInnings.bowlingTeamId;
-
-            if (input.battingTeamId !== expectedBattingTeamId || input.bowlingTeamId !== expectedBowlingTeamId) {
+            if (match.innings.some((previous) => previous.status !== "COMPLETED")) {
                 throw new InningsServiceError(
-                    "Teams must alternate batting and bowling between innings",
+                    "The previous innings must be completed first",
+                    409,
+                );
+            }
+
+            const firstInnings = match.innings[0]!;
+            const secondInnings = match.innings[1];
+            const thirdInnings = match.innings[2];
+            let expectedBattingTeamId: string;
+
+            if (match.format !== "TEST") {
+                expectedBattingTeamId = firstInnings.bowlingTeamId;
+            } else if (inningsNumber === 2) {
+                expectedBattingTeamId = firstInnings.bowlingTeamId;
+            } else if (inningsNumber === 3) {
+                if (followOn) {
+                    if (!secondInnings) {
+                        throw new InningsServiceError(
+                            "A follow-on is only available after the second innings",
+                            409,
+                        );
+                    }
+                    const requiredLead = followOnLeadThreshold(match.testDays);
+                    const lead = secondInnings.totalRuns - firstInnings.totalRuns;
+                    if (lead < requiredLead) {
+                        throw new InningsServiceError(
+                            `The lead of ${lead} runs does not meet the ${requiredLead}-run follow-on requirement`,
+                            409,
+                        );
+                    }
+                    expectedBattingTeamId = secondInnings.battingTeamId;
+                } else {
+                    expectedBattingTeamId = firstInnings.battingTeamId;
+                }
+            } else {
+                if (!secondInnings || !thirdInnings || followOn) {
+                    throw new InningsServiceError(
+                        "Invalid fourth-innings sequence",
+                        409,
+                    );
+                }
+                expectedBattingTeamId =
+                    thirdInnings.battingTeamId === secondInnings.battingTeamId
+                        ? firstInnings.battingTeamId
+                        : secondInnings.battingTeamId;
+            }
+
+            const expectedBowlingTeamId =
+                expectedBattingTeamId === match.teamAId
+                    ? match.teamBId
+                    : match.teamAId;
+
+            if (
+                input.battingTeamId !== expectedBattingTeamId ||
+                input.bowlingTeamId !== expectedBowlingTeamId
+            ) {
+                throw new InningsServiceError(
+                    "Selected teams do not match the required innings sequence",
                     400,
                 );
             }
 
-            if (match.innings.some((innings) => innings.status !== "COMPLETED",)) {
+            if (followOn && (match.format !== "TEST" || inningsNumber !== 3)) {
                 throw new InningsServiceError(
-                    "The previous innings must be completed first",
+                    "A follow-on can only be applied to the third Test innings",
                     409,
                 );
             }
@@ -154,6 +212,22 @@ export async function createInnings(input: CreateInningsInput) {
                 inningsNumber,
                 battingTeamId: input.battingTeamId,
                 bowlingTeamId: input.bowlingTeamId,
+                target: match.format === "TEST"
+                    ? inningsNumber === 4
+                        ? Math.max(
+                            1,
+                            match.innings
+                                .filter((previous) => previous.battingTeamId === input.bowlingTeamId)
+                                .reduce((total, previous) => total + previous.totalRuns, 0) -
+                                match.innings
+                                    .filter((previous) => previous.battingTeamId === input.battingTeamId)
+                                    .reduce((total, previous) => total + previous.totalRuns, 0) +
+                                1,
+                        )
+                        : null
+                    : inningsNumber === 2
+                        ? (match.innings[0]?.totalRuns ?? 0) + 1
+                        : null,
                 strikerId: input.strikerId,
                 nonStrikerId: input.nonStrikerId,
                 currentBowlerId: input.currentBowlerId,
@@ -175,6 +249,125 @@ export async function createInnings(input: CreateInningsInput) {
         inningsId: innings.id,
         innings,
     });
+
+    return innings;
+}
+
+export async function createInnings(input: CreateInningsInput) {
+    return createInningsRecord(input);
+}
+
+export async function applyFollowOn(
+    matchId: string,
+    players: Omit<CreateInningsInput, "matchId" | "battingTeamId" | "bowlingTeamId">,
+) {
+    const match = await prisma.match.findUnique({
+        where: { id: matchId },
+        include: {
+            innings: { orderBy: { inningsNumber: "asc" } },
+        },
+    });
+
+    if (!match) {
+        throw new InningsServiceError("Match not found", 404);
+    }
+    if (!match.teamAId || !match.teamBId) {
+        throw new InningsServiceError("Both teams must be linked to the match before applying a follow-on", 409);
+    }
+
+    if (match.format !== "TEST" || match.innings.length !== 2) {
+        throw new InningsServiceError(
+            "A follow-on can only be applied after the second innings of a Test match",
+            409,
+        );
+    }
+
+    const secondInnings = match.innings[1]!;
+    const firstInnings = match.innings[0]!;
+    const innings = await createInningsRecord({
+        matchId,
+        battingTeamId: secondInnings.battingTeamId,
+        bowlingTeamId: firstInnings.battingTeamId,
+        ...players,
+    }, true);
+    const currentFirst = await prisma.innings.findUnique({
+        where: { matchId_inningsNumber: { matchId, inningsNumber: 1 } },
+        select: { totalRuns: true },
+    });
+    const currentSecond = await prisma.innings.findUnique({
+        where: { matchId_inningsNumber: { matchId, inningsNumber: 2 } },
+        select: { totalRuns: true },
+    });
+
+    emitToMatch(matchId, "innings:follow_on", {
+        matchId,
+        innings,
+        leadRuns: (currentSecond?.totalRuns ?? secondInnings.totalRuns) -
+            (currentFirst?.totalRuns ?? firstInnings.totalRuns),
+    });
+
+    return innings;
+}
+
+export async function declareInnings(inningsId: string) {
+    const { innings, matchResult } = await prisma.$transaction(async (tx) => {
+        const reference = await tx.innings.findUnique({
+            where: { id: inningsId },
+            select: { matchId: true },
+        });
+
+        if (!reference) {
+            throw new InningsServiceError("Innings not found", 404);
+        }
+
+        await tx.$queryRaw`SELECT "id" FROM "Match" WHERE "id" = ${reference.matchId} FOR UPDATE`;
+
+        const current = await tx.innings.findUnique({
+            where: { id: inningsId },
+            include: { match: true },
+        });
+
+        if (!current) {
+            throw new InningsServiceError("Innings not found", 404);
+        }
+        if (current.match.status === "COMPLETED") {
+            throw new InningsServiceError("Cannot declare innings in a completed match", 409);
+        }
+        if (current.match.format !== "TEST") {
+            throw new InningsServiceError("Only Test innings can be declared", 409);
+        }
+        if (current.status !== "IN_PROGRESS") {
+            throw new InningsServiceError("Only an in-progress innings can be declared", 409);
+        }
+
+        const innings = await tx.innings.update({
+            where: { id: inningsId },
+            data: { isDeclared: true, status: "COMPLETED" },
+            include: inningsInclude,
+        });
+        const matchResult = await recalculateMatchResult(tx, innings.matchId);
+        return { innings, matchResult };
+    });
+
+    emitToMatch(innings.matchId, "innings:declared", {
+        matchId: innings.matchId,
+        innings,
+    });
+
+    if (matchResult.changed) {
+        emitToMatch(innings.matchId, "match:result_updated", {
+            matchId: innings.matchId,
+            match: matchResult.match,
+            result: matchResult.calculation,
+        });
+        if (matchResult.completedNow) {
+            emitToMatch(innings.matchId, "match:completed", {
+                matchId: innings.matchId,
+                match: matchResult.match,
+                result: matchResult.calculation,
+            });
+        }
+    }
 
     return innings;
 }

@@ -2,7 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 
 import { createInningsSchema, getInningsParamsSchema, getMatchInningsParamsSchema } from "./innings.schema.js";
 
-import { createInnings, getInningsById, getInningsByMatchId } from "./innings.service.js";
+import { createInnings, declareInnings, getInningsById, getInningsByMatchId } from "./innings.service.js";
 
 export async function createInningsController(req: Request, res: Response, next: NextFunction) {
     try {
@@ -40,6 +40,21 @@ export async function getMatchInningsController(req: Request, res: Response, nex
 
         res.status(200).json({
             success: true,
+            innings,
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function declareInningsController(req: Request, res: Response, next: NextFunction) {
+    try {
+        const { id } = getInningsParamsSchema.parse(req.params);
+        const innings = await declareInnings(id);
+
+        res.status(200).json({
+            success: true,
+            message: "Innings declared successfully",
             innings,
         });
     } catch (error) {

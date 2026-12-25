@@ -1,8 +1,10 @@
 
 import type {Request, Response, NextFunction} from "express";
 import { z } from "zod";
-import {createMatchSchema, listMatchesSchema, updateMatchSchema} from "./match.schema.js";
+import {applyFollowOnSchema, createMatchSchema, finalizeMatchParamsSchema, finalizeMatchSchema, listMatchesSchema, matchIdParamsSchema, updateMatchSchema} from "./match.schema.js";
 import {createMatch, getMatches, getMatchById, updateMatch } from "./match.service.js";
+import { applyFollowOn } from "../innings/innings.service.js";
+import { finalizeMatch, getMatchResult } from "./match-result.service.js";
 
 /**
  * Create a new match.
@@ -88,6 +90,52 @@ export async function updateMatchController(req: Request, res: Response, next: N
         res.status(200).json({
             success: true,
             message: "Match updated successfully",
+            match,
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function applyFollowOnController(req: Request, res: Response, next: NextFunction) {
+    try {
+        const { id } = matchIdParamsSchema.parse(req.params);
+        const players = applyFollowOnSchema.parse(req.body);
+        const innings = await applyFollowOn(id, players);
+
+        res.status(201).json({
+            success: true,
+            message: "Follow-on applied successfully",
+            innings,
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function getMatchResultController(req: Request, res: Response, next: NextFunction) {
+    try {
+        const { id } = matchIdParamsSchema.parse(req.params);
+        const result = await getMatchResult(id);
+        res.status(200).json({ success: true, result });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function finalizeMatchController(req: Request, res: Response, next: NextFunction) {
+    try {
+        const { id, resultType } = finalizeMatchParamsSchema.parse(req.params);
+        const { summary } = finalizeMatchSchema.parse(req.body);
+
+        const match = await finalizeMatch(
+            id,
+            resultType === "draw" ? "DRAW" : "NO_RESULT",
+            summary,
+        );
+        res.status(200).json({
+            success: true,
+            message: "Match finalized successfully",
             match,
         });
     } catch (error) {
