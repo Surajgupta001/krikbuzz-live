@@ -24,7 +24,11 @@ const matchRelations = {
     teamBRecord: true,
 } satisfies Prisma.MatchInclude;
 
-async function getValidatedTeams(teamAId: string, teamBId: string) {
+async function getValidatedTeams(
+    teamAId: string,
+    teamBId: string,
+    db: Pick<Prisma.TransactionClient, "team"> = prisma,
+) {
     if (teamAId === teamBId) {
         throw new MatchServiceError(
             "Team A and Team B must be different",
@@ -33,14 +37,12 @@ async function getValidatedTeams(teamAId: string, teamBId: string) {
         );
     }
 
-    const [teamA, teamB] = await Promise.all([
-        prisma.team.findUnique({
-            where: { id: teamAId },
-        }),
-        prisma.team.findUnique({
-            where: { id: teamBId },
-        }),
-    ]);
+    const teamA = await db.team.findUnique({
+        where: { id: teamAId },
+    });
+    const teamB = await db.team.findUnique({
+        where: { id: teamBId },
+    });
 
     if (!teamA) {
         throw new MatchServiceError(
@@ -82,6 +84,7 @@ export async function createMatch(input: CreateMatchInput) {
 
             venue: input.venue,
             format: input.format,
+            testDays: input.testDays ?? 5,
             scheduledAt: input.scheduledAt,
         },
         include: matchRelations,
@@ -162,79 +165,144 @@ export async function updateMatch(
     id: string,
     input: UpdateMatchInput,
 ) {
-    const existingMatch = await prisma.match.findUnique({
-        where: { id },
-        include: {
-            _count: {
-                select: {
-                    innings: true,
+    return prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "Match" WHERE "id" = ${id} FOR UPDATE`;
+
+        const existingMatch = await tx.match.findUnique({
+            where: { id },
+            include: {
+                _count: {
+                    select: {
+                        innings: true,
+                    },
                 },
             },
-        },
-    });
+        });
 
-    if (!existingMatch) {
-        throw new MatchServiceError(
-            "Match not found",
-            404,
-            "MATCH_NOT_FOUND",
-        );
-    }
-
-    const updateData: Prisma.MatchUpdateInput = {};
-
-    if (input.title !== undefined) {
-        updateData.title = input.title;
-    }
-
-    if (input.venue !== undefined) {
-        updateData.venue = input.venue;
-    }
-
-    if (input.scheduledAt !== undefined) {
-        updateData.scheduledAt = input.scheduledAt;
-    }
-
-    if (input.status !== undefined) {
-        updateData.status = input.status;
-    }
-
-    if (input.format !== undefined) {
-        updateData.format = input.format;
-    }
-
-    if (
-        input.teamAId !== undefined &&
-        input.teamBId !== undefined
-    ) {
-        if (existingMatch._count.innings > 0) {
+        if (!existingMatch) {
             throw new MatchServiceError(
-                "Teams cannot be changed after innings have been created",
+                "Match not found",
+                404,
+                "MATCH_NOT_FOUND",
+            );
+        }
+
+        if (existingMatch.status === "COMPLETED") {
+            throw new MatchServiceError(
+                "Completed matches cannot be changed",
+                409,
+                "MATCH_ALREADY_COMPLETED",
+            );
+        }
+
+        if (input.status === "COMPLETED") {
+            throw new MatchServiceError(
+                "Use a match result action to complete the match",
+                409,
+                "MATCH_RESULT_REQUIRED",
+            );
+        }
+        if (
+            input.status === "SCHEDULED" &&
+            existingMatch._count.innings > 0
+        ) {
+            throw new MatchServiceError(
+                "A match cannot be rescheduled after innings have started",
                 409,
                 "MATCH_INNINGS_ALREADY_STARTED",
             );
         }
 
-        const { teamA, teamB } = await getValidatedTeams(
-            input.teamAId,
-            input.teamBId,
-        );
+        const updateData: Prisma.MatchUpdateInput = {};
 
-        updateData.teamA = teamA.name;
-        updateData.teamB = teamB.name;
+        if (input.title !== undefined) {
+            updateData.title = input.title;
+        }
 
-        updateData.teamARecord = {
-            connect: { id: teamA.id },
-        };
+        if (input.venue !== undefined) {
+            updateData.venue = input.venue;
+        }
 
-        updateData.teamBRecord = {
-            connect: { id: teamB.id },
-        };
-    }
+        if (input.scheduledAt !== undefined) {
+            updateData.scheduledAt = input.scheduledAt;
+        }
 
-    return prisma.match.update({
-        where: { id },
-        data: updateData,
-        include: matchRelations,
+        if (input.status !== undefined) {
+            updateData.status = input.status;
+        }
+
+        if (input.format !== undefined) {
+            if (
+                existingMatch._count.innings > 0 &&
+                input.format !== existingMatch.format
+            ) {
+                throw new MatchServiceError(
+                    "Match format cannot be changed after innings have started",
+                    409,
+                    "MATCH_INNINGS_ALREADY_STARTED",
+                );
+            }
+            updateData.format = input.format;
+        }
+
+        if (input.testDays !== undefined) {
+            const resultingFormat = input.format ?? existingMatch.format;
+            if (resultingFormat !== "TEST") {
+                throw new MatchServiceError(
+                    "Test duration can only be changed for Test matches",
+                    400,
+                    "INVALID_TEST_DURATION",
+                );
+            }
+
+            if (
+                existingMatch._count.innings > 0 &&
+                input.testDays !== existingMatch.testDays
+            ) {
+                throw new MatchServiceError(
+                    "Test duration cannot be changed after innings have started",
+                    409,
+                    "MATCH_INNINGS_ALREADY_STARTED",
+                );
+            }
+
+            updateData.testDays = input.testDays;
+        }
+
+        if (
+            input.teamAId !== undefined &&
+            input.teamBId !== undefined
+        ) {
+            if (existingMatch._count.innings > 0) {
+                throw new MatchServiceError(
+                    "Teams cannot be changed after innings have been created",
+                    409,
+                    "MATCH_INNINGS_ALREADY_STARTED",
+                );
+            }
+
+            const { teamA, teamB } = await getValidatedTeams(
+                input.teamAId,
+                input.teamBId,
+                tx,
+            );
+
+            updateData.teamA = teamA.name;
+            updateData.teamB = teamB.name;
+
+            updateData.teamARecord = {
+                connect: { id: teamA.id },
+            };
+
+            updateData.teamBRecord = {
+                connect: { id: teamB.id },
+            };
+        }
+
+        return tx.match.update({
+            where: { id },
+            data: updateData,
+            include: matchRelations,
+        });
     });
 }

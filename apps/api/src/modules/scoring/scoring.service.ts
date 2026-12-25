@@ -2,6 +2,7 @@
 import { prisma } from "../../lib/prisma.js";
 import type { RecordBallInput } from "./scoring.types.js";
 import { emitToMatch } from "../../realtime/socket.js";
+import { recalculateMatchResult } from "../matches/match-result.service.js";
 
 export class ScoringError extends Error {
     constructor(
@@ -61,7 +62,24 @@ export async function recordBall(
     inningsId: string,
     input: RecordBallInput,
 ) {
+    const inningsReference = await prisma.innings.findUnique({
+        where: { id: inningsId },
+        select: {
+            matchId: true,
+            match: { select: { status: true } },
+        },
+    });
+
+    if (!inningsReference) {
+        throw new ScoringError("Innings not found", 404);
+    }
+    if (inningsReference.match.status === "COMPLETED") {
+        throw new ScoringError("Cannot score a completed match", 409);
+    }
+
     const result = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "Match" WHERE "id" = ${inningsReference.matchId} FOR UPDATE`;
+
         const innings = await tx.innings.findUnique({
             where: { id: inningsId },
             include: {
@@ -74,6 +92,10 @@ export async function recordBall(
 
         if (!innings) {
             throw new ScoringError("Innings not found", 404);
+        }
+
+        if (innings.match.status === "COMPLETED") {
+            throw new ScoringError("Cannot score a completed match", 409);
         }
 
         if (innings.status !== "IN_PROGRESS") {
@@ -436,11 +458,16 @@ export async function recordBall(
             });
         }
 
+        const matchResult = inningsCompleted
+            ? await recalculateMatchResult(tx, innings.matchId)
+            : null;
+
         return {
             ball,
             innings: finalInnings,
             overCompleted,
             inningsCompleted,
+            matchResult,
         };
     });
 
@@ -515,6 +542,22 @@ export async function recordBall(
                 innings: result.innings,
             },
         );
+    }
+
+    if (result.matchResult?.changed) {
+        emitToMatch(result.innings.matchId, "match:result_updated", {
+            matchId: result.innings.matchId,
+            match: result.matchResult.match,
+            result: result.matchResult.calculation,
+        });
+
+        if (result.matchResult.completedNow) {
+            emitToMatch(result.innings.matchId, "match:completed", {
+                matchId: result.innings.matchId,
+                match: result.matchResult.match,
+                result: result.matchResult.calculation,
+            });
+        }
     }
 
     return result;
@@ -677,6 +720,17 @@ export async function getScorecard(inningsId: string) {
 
 export async function undoLastBall(inningsId: string) {
     const result = await prisma.$transaction(async (tx) => {
+        const inningsReference = await tx.innings.findUnique({
+            where: { id: inningsId },
+            select: { matchId: true },
+        });
+
+        if (!inningsReference) {
+            throw new ScoringError("Innings not found", 404);
+        }
+
+        await tx.$queryRaw`SELECT "id" FROM "Match" WHERE "id" = ${inningsReference.matchId} FOR UPDATE`;
+
         const innings = await tx.innings.findUnique({
             where: {
                 id: inningsId,
@@ -685,6 +739,18 @@ export async function undoLastBall(inningsId: string) {
 
         if (!innings) {
             throw new ScoringError("Innings not found", 404);
+        }
+
+        const latestInnings = await tx.innings.findFirst({
+            where: { matchId: innings.matchId },
+            orderBy: { inningsNumber: "desc" },
+            select: { id: true },
+        });
+        if (latestInnings?.id !== inningsId) {
+            throw new ScoringError(
+                "Cannot undo an innings after a later innings has started",
+                409,
+            );
         }
 
         const lastBall = await tx.ball.findFirst({
@@ -727,6 +793,7 @@ export async function undoLastBall(inningsId: string) {
                 nonStrikerId: lastBall.nonStrikerId,
                 currentBowlerId: lastBall.bowlerId,
                 status: "IN_PROGRESS",
+                isDeclared: false,
             },
             include: {
                 battingTeam: true,
@@ -737,10 +804,13 @@ export async function undoLastBall(inningsId: string) {
             },
         });
 
+        const matchResult = await recalculateMatchResult(tx, innings.matchId);
+
         return {
             message: "Latest delivery undone successfully",
             innings: updated,
             undoneBall: lastBall,
+            matchResult,
         };
     });
 
@@ -754,6 +824,22 @@ export async function undoLastBall(inningsId: string) {
             undoneBall: result.undoneBall,
         },
     );
+
+    if (result.matchResult.changed) {
+        emitToMatch(result.innings.matchId, "match:result_updated", {
+            matchId: result.innings.matchId,
+            match: result.matchResult.match,
+            result: result.matchResult.calculation,
+        });
+
+        if (result.matchResult.completedNow) {
+            emitToMatch(result.innings.matchId, "match:completed", {
+                matchId: result.innings.matchId,
+                match: result.matchResult.match,
+                result: result.matchResult.calculation,
+            });
+        }
+    }
 
     return result;
 }

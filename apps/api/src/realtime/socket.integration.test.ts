@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { app } from "../app.js";
 import { prisma } from "../lib/prisma.js";
-import { createInnings } from "../modules/innings/innings.service.js";
+import { applyFollowOn, createInnings, declareInnings } from "../modules/innings/innings.service.js";
 import { recordBall, undoLastBall } from "../modules/scoring/scoring.service.js";
 import { recordBallSchema } from "../modules/scoring/scoring.schema.js";
 import { closeSocket, initializeSocket } from "./socket.js";
@@ -43,6 +43,17 @@ interface RealtimePayload {
     undoneBall?: { id: string };
 }
 
+interface MatchResultEvent {
+    matchId: string;
+    match: { status: string; resultType: string | null };
+    result: { isFinal: boolean; resultType: string | null };
+}
+
+interface FollowOnEvent extends RealtimePayload {
+    matchId: string;
+    leadRuns: number;
+}
+
 const testId = crypto.randomUUID();
 
 let httpServer: ReturnType<typeof createServer> | undefined;
@@ -56,6 +67,8 @@ let replacementBatterId = "";
 let bowlerId = "";
 let fielderId = "";
 let inningsId = "";
+const additionalPlayerIds: string[] = [];
+const additionalMatchIds: string[] = [];
 
 function getClient(): ClientSocket {
     if (!client) {
@@ -122,42 +135,33 @@ async function recordDelivery(
 beforeAll(async () => {
     await prisma.$connect();
 
-    const [battingTeam, bowlingTeam] = await Promise.all([
-        prisma.team.create({
-            data: {
-                name: `Realtime Batting ${testId.slice(0, 8)}`,
-                shortName: `RB${testId.slice(0, 6)}`,
-                country: "India",
-            },
-        }),
-        prisma.team.create({
-            data: {
-                name: `Realtime Bowling ${testId.slice(0, 8)}`,
-                shortName: `RW${testId.slice(0, 6)}`,
-                country: "Australia",
-            },
-        }),
-    ]);
+    const battingTeam = await prisma.team.create({
+        data: {
+            name: `Realtime Batting ${testId.slice(0, 8)}`,
+            shortName: `RB${testId.slice(0, 6)}`,
+            country: "India",
+        },
+    });
+    const bowlingTeam = await prisma.team.create({
+        data: {
+            name: `Realtime Bowling ${testId.slice(0, 8)}`,
+            shortName: `RW${testId.slice(0, 6)}`,
+            country: "Australia",
+        },
+    });
     battingTeamId = battingTeam.id;
     bowlingTeamId = bowlingTeam.id;
 
-    const players = await Promise.all([
-        prisma.player.create({
-            data: { name: "Realtime Striker", country: "India", role: "BATSMAN", teamId: battingTeamId },
-        }),
-        prisma.player.create({
-            data: { name: "Realtime Non Striker", country: "India", role: "BATSMAN", teamId: battingTeamId },
-        }),
-        prisma.player.create({
-            data: { name: "Realtime Replacement", country: "India", role: "BATSMAN", teamId: battingTeamId },
-        }),
-        prisma.player.create({
-            data: { name: "Realtime Bowler", country: "Australia", role: "BOWLER", teamId: bowlingTeamId },
-        }),
-        prisma.player.create({
-            data: { name: "Realtime Fielder", country: "Australia", role: "WICKET_KEEPER", teamId: bowlingTeamId },
-        }),
-    ]);
+    const players = [];
+    for (const data of [
+        { name: "Realtime Striker", country: "India", role: "BATSMAN" as const, teamId: battingTeamId },
+        { name: "Realtime Non Striker", country: "India", role: "BATSMAN" as const, teamId: battingTeamId },
+        { name: "Realtime Replacement", country: "India", role: "BATSMAN" as const, teamId: battingTeamId },
+        { name: "Realtime Bowler", country: "Australia", role: "BOWLER" as const, teamId: bowlingTeamId },
+        { name: "Realtime Fielder", country: "Australia", role: "WICKET_KEEPER" as const, teamId: bowlingTeamId },
+    ]) {
+        players.push(await prisma.player.create({ data }));
+    }
     [strikerId, nonStrikerId, replacementBatterId, bowlerId, fielderId] =
         players.map((player) => player.id);
 
@@ -201,28 +205,35 @@ beforeAll(async () => {
 
 afterAll(async () => {
     client?.disconnect();
+    httpServer?.closeAllConnections();
     await closeSocket();
+    if (httpServer?.listening) {
+        await new Promise<void>((resolve, reject) => {
+            httpServer!.close((error) => error ? reject(error) : resolve());
+        });
+    }
 
-    if (matchId) {
-        await prisma.match.deleteMany({ where: { id: matchId } });
+    const cleanupMatchIds = [matchId, ...additionalMatchIds].filter(Boolean);
+    if (cleanupMatchIds.length) {
+        await prisma.match.deleteMany({ where: { id: { in: cleanupMatchIds } } });
     }
     await prisma.player.deleteMany({
-        where: { id: { in: [strikerId, nonStrikerId, replacementBatterId, bowlerId, fielderId].filter(Boolean) } },
+        where: { id: { in: [strikerId, nonStrikerId, replacementBatterId, bowlerId, fielderId, ...additionalPlayerIds].filter(Boolean) } },
     });
     await prisma.team.deleteMany({
         where: { id: { in: [battingTeamId, bowlingTeamId].filter(Boolean) } },
     });
     await prisma.$disconnect();
-});
+}, 20_000);
 
 describe("Socket.IO match rooms and scoring broadcasts", () => {
-    it("rejects invalid or missing matches and safely handles non-function acknowledgements", async () => {
+    it("rejects invalid or missing matches and safely handles invalid acknowledgements", async () => {
         expect((await joinMatch("not-a-uuid")).success).toBe(false);
         expect((
             await joinMatch("00000000-0000-4000-8000-000000000000")
         ).success).toBe(false);
 
-        getClient().emit("match:join", matchId, "not-a-callback");
+        getClient().emit("match:join", "not-a-uuid", "not-a-callback");
 
         const joined = await joinMatch(matchId);
         expect(joined.success).toBe(true);
@@ -230,7 +241,7 @@ describe("Socket.IO match rooms and scoring broadcasts", () => {
         expect(joined.match?.innings).toEqual([]);
     });
 
-    it("broadcasts innings, delivery, wicket, boundary, over, and correction events", async () => {
+    it("broadcasts scoring and automatic match-result events", async () => {
         const inningsStarted = waitForEvent<RealtimePayload>("innings:started");
         const created = await createInnings({
             matchId,
@@ -295,5 +306,124 @@ describe("Socket.IO match rooms and scoring broadcasts", () => {
             where: { id: inningsId },
         });
         expect(completedInnings?.status).toBe("COMPLETED");
-    });
+
+        const chaseStriker = await prisma.player.create({
+            data: { name: "Realtime Chase Striker", country: "Australia", role: "BATSMAN", teamId: bowlingTeamId },
+        });
+        const chaseNonStriker = await prisma.player.create({
+            data: { name: "Realtime Chase Non Striker", country: "Australia", role: "BATSMAN", teamId: bowlingTeamId },
+        });
+        additionalPlayerIds.push(chaseStriker.id, chaseNonStriker.id);
+
+        const chaseStarted = waitForEvent<RealtimePayload>("innings:started");
+        const chase = await createInnings({
+            matchId,
+            battingTeamId: bowlingTeamId,
+            bowlingTeamId: battingTeamId,
+            strikerId: chaseStriker.id,
+            nonStrikerId: chaseNonStriker.id,
+            currentBowlerId: strikerId,
+        });
+        expect((await chaseStarted).innings?.id).toBe(chase.id);
+        expect(chase.target).toBe(12);
+        inningsId = chase.id;
+
+        const resultUpdated = waitForEvent<MatchResultEvent>("match:result_updated");
+        const matchCompleted = waitForEvent<MatchResultEvent>("match:completed");
+        await recordDelivery({ batterRuns: 6 });
+        const finalChaseDelivery = await recordDelivery(
+            { batterRuns: 6 },
+            "innings:completed",
+        );
+        expect(finalChaseDelivery.result.inningsCompleted).toBe(true);
+        const [updatedEvent, completedEvent] = await Promise.all([
+            resultUpdated,
+            matchCompleted,
+        ]);
+        expect(updatedEvent.matchId).toBe(matchId);
+        expect(updatedEvent.result.resultType).toBe("TEAM_B_WON");
+        expect(completedEvent.match.status).toBe("COMPLETED");
+
+        const completedMatch = await prisma.match.findUnique({ where: { id: matchId } });
+        expect(completedMatch?.resultType).toBe("TEAM_B_WON");
+        expect(completedMatch?.winnerTeamId).toBe(bowlingTeamId);
+
+        await expect(
+            recordBall(inningsId, recordBallSchema.parse({ batterRuns: 1 })),
+        ).rejects.toMatchObject({ statusCode: 409 });
+
+        const correctionResult = waitForEvent<MatchResultEvent>("match:result_updated");
+        const resultUndo = await undoLastBall(inningsId);
+        const clearedResult = await correctionResult;
+        expect(resultUndo.innings.status).toBe("IN_PROGRESS");
+        expect(clearedResult.result.isFinal).toBe(false);
+        const reopenedMatch = await prisma.match.findUnique({ where: { id: matchId } });
+        expect(reopenedMatch?.status).toBe("LIVE");
+        expect(reopenedMatch?.resultType).toBeNull();
+
+        const testMatch = await prisma.match.create({
+            data: {
+                title: `Realtime Test Match ${testId.slice(0, 8)}`,
+                teamA: "Realtime Batting",
+                teamB: "Realtime Bowling",
+                teamAId: battingTeamId,
+                teamBId: bowlingTeamId,
+                format: "TEST",
+                testDays: 1,
+                status: "LIVE",
+            },
+        });
+        additionalMatchIds.push(testMatch.id);
+
+        const testStriker = await prisma.player.create({
+            data: { name: "Realtime Test Striker", country: "Australia", role: "BATSMAN", teamId: bowlingTeamId },
+        });
+        const testNonStriker = await prisma.player.create({
+            data: { name: "Realtime Test Non Striker", country: "Australia", role: "BATSMAN", teamId: bowlingTeamId },
+        });
+        additionalPlayerIds.push(testStriker.id, testNonStriker.id);
+
+        const firstTestInnings = await createInnings({
+            matchId: testMatch.id,
+            battingTeamId,
+            bowlingTeamId,
+            strikerId,
+            nonStrikerId,
+            currentBowlerId: bowlerId,
+        });
+        await prisma.innings.update({
+            where: { id: firstTestInnings.id },
+            data: { totalRuns: 100, status: "COMPLETED" },
+        });
+        const secondTestInnings = await createInnings({
+            matchId: testMatch.id,
+            battingTeamId: bowlingTeamId,
+            bowlingTeamId: battingTeamId,
+            strikerId: testStriker.id,
+            nonStrikerId: testNonStriker.id,
+            currentBowlerId: strikerId,
+        });
+        await prisma.innings.update({
+            where: { id: secondTestInnings.id },
+            data: { totalRuns: 175, status: "COMPLETED" },
+        });
+
+        expect((await joinMatch(testMatch.id)).success).toBe(true);
+        const followOnEvent = waitForEvent<FollowOnEvent>("innings:follow_on");
+        const followOn = await applyFollowOn(testMatch.id, {
+            strikerId: testStriker.id,
+            nonStrikerId: testNonStriker.id,
+            currentBowlerId: strikerId,
+        });
+        expect(await followOnEvent).toMatchObject({
+            matchId: testMatch.id,
+            innings: { id: followOn.id },
+            leadRuns: 75,
+        });
+
+        const declaredEvent = waitForEvent<RealtimePayload>("innings:declared");
+        const declared = await declareInnings(followOn.id);
+        expect((await declaredEvent).innings?.id).toBe(declared.id);
+        expect(declared.isDeclared).toBe(true);
+    }, 20_000);
 });

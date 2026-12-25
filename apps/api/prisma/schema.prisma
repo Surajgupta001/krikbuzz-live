@@ -18,6 +18,14 @@ enum MatchStatus {
   COMPLETED
 }
 
+enum MatchResultType {
+  TEAM_A_WON
+  TEAM_B_WON
+  TIE
+  DRAW
+  NO_RESULT
+}
+
 enum PlayerRole {
   BATSMAN
   BOWLER
@@ -73,13 +81,22 @@ model Match {
   teamBId     String?
   venue       String?
   format      String      @default("T20")
+  testDays    Int         @default(5)
   status      MatchStatus @default(SCHEDULED)
   scheduledAt DateTime?
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+
+  // Match result
+  resultType    MatchResultType?
+  resultSummary String?
+  winnerTeamId  String?
+  completedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   teamARecord Team? @relation("MatchTeamA", fields: [teamAId], references: [id], onDelete: SetNull)
   teamBRecord Team? @relation("MatchTeamB", fields: [teamBId], references: [id], onDelete: SetNull)
+  winnerTeam  Team? @relation("MatchWinner", fields: [winnerTeamId], references: [id], onDelete: SetNull)
 
   balls        Ball[]
   innings      Innings[]
@@ -90,6 +107,7 @@ model Match {
   @@index([createdAt])
   @@index([teamAId])
   @@index([teamBId])
+  @@index([winnerTeamId])
 }
 
 model Innings {
@@ -105,6 +123,9 @@ model Innings {
   legalBalls Int @default(0)
 
   target Int?
+
+  // Test cricket support
+  isDeclared Boolean @default(false)
 
   strikerId       String?
   nonStrikerId    String?
@@ -233,6 +254,7 @@ model Team {
 
   matchesAsTeamA Match[] @relation("MatchTeamA")
   matchesAsTeamB Match[] @relation("MatchTeamB")
+  matchesWon     Match[] @relation("MatchWinner")
 
   @@index([country])
   @@index([createdAt])
