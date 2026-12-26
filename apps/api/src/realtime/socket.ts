@@ -1,22 +1,113 @@
 import type { Server as HttpServer } from "node:http";
 import { Server } from "socket.io";
+
 import { env } from "../config/env.js";
 import { logger } from "../lib/logger.js";
 import { prisma } from "../lib/prisma.js";
+import { Role } from "../generated/prisma/client.js";
+import { verifyAccessToken } from "../modules/auth/token.service.js";
+import { registerChatSocket } from "./chat.socket.js";
+import { registerEngagementSocket } from "./engagement.socket.js";
+import { registerNotificationSocket } from "./notification.socket.js";
+import { setEmitterServer } from "./emitters.js";
 
 let io: Server | null = null;
 
+function extractAuthToken(socket: {
+    handshake: {
+        auth?: Record<string, unknown>;
+        headers: Record<string, string | string[] | undefined>;
+    };
+}): string | null {
+    const authToken = socket.handshake.auth?.token;
+    if (typeof authToken === "string" && authToken.trim()) {
+        return authToken.trim();
+    }
+
+    const authorization = socket.handshake.headers.authorization;
+    if (typeof authorization === "string") {
+        const match = authorization.match(/^Bearer\s+(.+)$/i);
+        if (match?.[1]?.trim()) {
+            return match[1].trim();
+        }
+    }
+
+    const cookieHeader = socket.handshake.headers.cookie;
+    if (typeof cookieHeader === "string" && cookieHeader.trim()) {
+        for (const part of cookieHeader.split(";")) {
+            const [rawName, ...rawValue] = part.trim().split("=");
+            if (rawName === "krikbuzz_access") {
+                const value = rawValue.join("=");
+                if (value) {
+                    try {
+                        return decodeURIComponent(value);
+                    } catch {
+                        return value;
+                    }
+                }
+            }
+        }
+    }
+
+    return null;
+}
+
 export function initializeSocket(server: HttpServer) {
-    io = new Server(server, {
+    const socketServer = new Server(server, {
         cors: {
             origin: env.WEB_ORIGIN,
             credentials: true,
         },
         transports: ["websocket", "polling"],
     });
+    io = socketServer;
+    setEmitterServer(socketServer);
 
-    io.on("connection", (socket) => {
-        logger.info({ socketId: socket.id }, "Socket client connected");
+    socketServer.use(async (socket, next) => {
+        const token = extractAuthToken(socket);
+        if (!token) {
+            socket.data.auth = null;
+            next();
+            return;
+        }
+
+        try {
+            const payload = await verifyAccessToken(token);
+            if (
+                typeof payload.sub !== "string" ||
+                payload.sub.length === 0 ||
+                (payload.role !== Role.FAN && payload.role !== Role.ADMIN)
+            ) {
+                throw new Error("Invalid token payload");
+            }
+
+            const user = await prisma.user.findUnique({
+                where: { id: payload.sub },
+                select: { id: true, role: true },
+            });
+
+            if (!user || user.role !== payload.role) {
+                throw new Error("User not found");
+            }
+
+            const auth = { userId: user.id, role: user.role };
+            socket.data.auth = auth;
+            await socket.join(`user:${user.id}`);
+            next();
+        } catch {
+            next(new Error("Authentication failed"));
+        }
+    });
+
+    socketServer.on("connection", (socket) => {
+        logger.info(
+            { socketId: socket.id, userId: socket.data.auth?.userId ?? null },
+            "Socket client connected",
+        );
+
+        registerChatSocket(socketServer, socket);
+        registerEngagementSocket(socketServer, socket);
+        registerNotificationSocket(socket);
 
         socket.on("match:join", async (matchId: unknown, callback?: unknown) => {
             try {
@@ -110,7 +201,7 @@ export function initializeSocket(server: HttpServer) {
 
     logger.info("Socket.IO initialized");
 
-    return io;
+    return socketServer;
 }
 
 export function getIO(): Server {
@@ -121,27 +212,14 @@ export function getIO(): Server {
     return io;
 }
 
-export function emitToMatch(
-    matchId: string,
-    event: string,
-    payload: unknown,
-) {
-    if (!io) {
-        logger.warn(
-            { matchId, event },
-            "Socket.IO not initialized; event not broadcast",
-        );
-        return;
-    }
-
-    io.to(`match:${matchId}`).emit(event, payload);
-}
+export { emitToChat, emitToMatch, emitToUser } from "./emitters.js";
 
 export async function closeSocket() {
     if (!io) return;
 
     const currentIO = io;
     io = null;
+    setEmitterServer(null);
 
     await new Promise<void>((resolve) => {
         currentIO.close(() => resolve());

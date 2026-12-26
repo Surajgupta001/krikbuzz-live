@@ -3,6 +3,19 @@ import { prisma } from "../../lib/prisma.js";
 import type { RecordBallInput } from "./scoring.types.js";
 import { emitToMatch } from "../../realtime/socket.js";
 import { recalculateMatchResult } from "../matches/match-result.service.js";
+import {
+    evaluatePredictionsAfterResult,
+    notifyMatchResultAfterCommit,
+    notifyWicketAfterCommit,
+} from "../engagement/engagement.hooks.js";
+import { scheduleBallCommentaryAfterCommit } from "../ai/services/commentary.service.js";
+import {
+    calculateBattingScorecard,
+} from "../statistics/calculations/batting.calculator.js";
+import {
+    calculateBowlingScorecard,
+} from "../statistics/calculations/bowling.calculator.js";
+import { roundTo } from "../statistics/calculations/statistics.helpers.js";
 
 export class ScoringError extends Error {
     constructor(
@@ -544,6 +557,11 @@ export async function recordBall(
         );
     }
 
+    scheduleBallCommentaryAfterCommit(
+        result.innings.matchId,
+        result.ball.id,
+    );
+
     if (result.matchResult?.changed) {
         emitToMatch(result.innings.matchId, "match:result_updated", {
             matchId: result.innings.matchId,
@@ -557,6 +575,21 @@ export async function recordBall(
                 match: result.matchResult.match,
                 result: result.matchResult.calculation,
             });
+        }
+    }
+
+    if (result.ball.isWicket) {
+        await notifyWicketAfterCommit(result.innings.matchId, result.ball);
+    }
+
+    if (result.matchResult?.changed) {
+        await evaluatePredictionsAfterResult(result.innings.matchId);
+
+        if (
+            result.matchResult.match.status === "COMPLETED" &&
+            result.matchResult.match.resultType
+        ) {
+            await notifyMatchResultAfterCommit(result.matchResult.match);
         }
     }
 
@@ -575,6 +608,9 @@ export async function getScorecard(inningsId: string) {
         include: {
             battingTeam: true,
             bowlingTeam: true,
+            striker: true,
+            nonStriker: true,
+            currentBowler: true,
             balls: {
                 orderBy: {
                     seq: "asc",
@@ -593,99 +629,82 @@ export async function getScorecard(inningsId: string) {
         throw new ScoringError("Innings not found", 404);
     }
 
-    const batting = new Map<
+    const playerMap = new Map<
         string,
-        {
-            player: unknown;
-            runs: number;
-            balls: number;
-            fours: number;
-            sixes: number;
-        }
+        | NonNullable<(typeof innings.balls)[number]["striker"]>
+        | NonNullable<(typeof innings.balls)[number]["bowler"]>
+        | NonNullable<(typeof innings.balls)[number]["dismissedPlayer"]>
+        | NonNullable<(typeof innings.balls)[number]["fielder"]>
+        | NonNullable<typeof innings.striker>
+        | NonNullable<typeof innings.nonStriker>
+        | NonNullable<typeof innings.currentBowler>
     >();
 
-    const bowling = new Map<
-        string,
-        {
-            player: unknown;
-            runs: number;
-            wickets: number;
-            balls: number;
-        }
-    >();
+    const addPlayer = (
+        player:
+            | (typeof innings.balls)[number]["striker"]
+            | (typeof innings.balls)[number]["bowler"]
+            | (typeof innings.balls)[number]["dismissedPlayer"]
+            | (typeof innings.balls)[number]["fielder"]
+            | typeof innings.striker
+            | typeof innings.nonStriker
+            | typeof innings.currentBowler,
+    ) => {
+        if (player) playerMap.set(player.id, player);
+    };
+
+    addPlayer(innings.striker);
+    addPlayer(innings.nonStriker);
+    addPlayer(innings.currentBowler);
 
     for (const ball of innings.balls) {
-        // ----------------------------------------------------
-        // BATTING FIGURES
-        // ----------------------------------------------------
-
-        if (ball.strikerId) {
-            const current = batting.get(ball.strikerId) ?? {
-                player: ball.striker,
-                runs: 0,
-                balls: 0,
-                fours: 0,
-                sixes: 0,
-            };
-
-            current.runs += ball.batterRuns;
-
-            if (ball.isLegal) {
-                current.balls += 1;
-            }
-
-            if (ball.batterRuns === 4) {
-                current.fours += 1;
-            }
-
-            if (ball.batterRuns === 6) {
-                current.sixes += 1;
-            }
-
-            batting.set(ball.strikerId, current);
-        }
-
-        // ----------------------------------------------------
-        // BOWLING FIGURES
-        // ----------------------------------------------------
-
-        if (ball.bowlerId) {
-            const current = bowling.get(ball.bowlerId) ?? {
-                player: ball.bowler,
-                runs: 0,
-                wickets: 0,
-                balls: 0,
-            };
-
-            // Byes, leg-byes and penalty runs are not charged
-            // to the bowler.
-            current.runs +=
-                ball.totalRuns -
-                ball.byeRuns -
-                ball.legByeRuns -
-                ball.penaltyRuns;
-
-            if (ball.isLegal) {
-                current.balls += 1;
-            }
-
-            // Bowler-credited dismissals only.
-            if (
-                ball.isWicket &&
-                [
-                    "BOWLED",
-                    "CAUGHT",
-                    "LBW",
-                    "STUMPED",
-                    "HIT_WICKET",
-                ].includes(ball.wicketType ?? "")
-            ) {
-                current.wickets += 1;
-            }
-
-            bowling.set(ball.bowlerId, current);
-        }
+        addPlayer(ball.striker);
+        addPlayer(ball.bowler);
+        addPlayer(ball.dismissedPlayer);
+        addPlayer(ball.fielder);
     }
+
+    const batting = calculateBattingScorecard(innings.balls).map((row) => ({
+        player: playerMap.get(row.playerId) ?? null,
+        playerId: row.playerId,
+        runs: row.runs,
+        balls: row.balls,
+        ballsFaced: row.ballsFaced,
+        fours: row.fours,
+        sixes: row.sixes,
+        strikeRate: row.strikeRate,
+        dismissed: row.dismissed,
+        isNotOut: row.isNotOut,
+        dismissal: row.dismissal
+            ? {
+                  wicketType: row.dismissal.wicketType,
+                  bowler: row.dismissal.bowlerId
+                      ? playerMap.get(row.dismissal.bowlerId) ?? null
+                      : null,
+                  fielder: row.dismissal.fielderId
+                      ? playerMap.get(row.dismissal.fielderId) ?? null
+                      : null,
+                  ballId: row.dismissal.ballId,
+              }
+            : null,
+    }));
+
+    const bowling = calculateBowlingScorecard(innings.balls).map(
+        (row) => ({
+            player: playerMap.get(row.playerId) ?? null,
+            playerId: row.playerId,
+            runs: row.runsConceded,
+            runsConceded: row.runsConceded,
+            wickets: row.wickets,
+            balls: row.legalBalls,
+            legalBalls: row.legalBalls,
+            overs: row.overs,
+            maidens: row.maidens,
+            economy: row.economy,
+            average: row.average,
+            strikeRate: row.strikeRate,
+        }),
+    );
 
     return {
         innings: {
@@ -697,12 +716,16 @@ export async function getScorecard(inningsId: string) {
             wickets: innings.wickets,
             legalBalls: innings.legalBalls,
             overs: `${Math.floor(innings.legalBalls / 6)}.${innings.legalBalls % 6}`,
+            runRate:
+                innings.legalBalls > 0
+                    ? roundTo((innings.totalRuns * 6) / innings.legalBalls)
+                    : null,
             status: innings.status,
             target: innings.target,
         },
 
-        batting: Array.from(batting.values()),
-        bowling: Array.from(bowling.values()),
+        batting,
+        bowling,
 
         commentary: innings.balls.map((ball) => ({
             id: ball.id,
@@ -838,6 +861,15 @@ export async function undoLastBall(inningsId: string) {
                 match: result.matchResult.match,
                 result: result.matchResult.calculation,
             });
+        }
+
+        await evaluatePredictionsAfterResult(result.innings.matchId);
+
+        if (
+            result.matchResult.match.status === "COMPLETED" &&
+            result.matchResult.match.resultType
+        ) {
+            await notifyMatchResultAfterCommit(result.matchResult.match);
         }
     }
 

@@ -18,6 +18,13 @@ import teamRoutes from "./modules/teams/team.routes.js";
 import playerRoutes from "./modules/players/player.routes.js";
 import { inningsRouter } from "./modules/innings/innings.routes.js";
 import { scoringRouter } from "./modules/scoring/scoring.routes.js";
+import { statisticsRouter } from "./modules/statistics/statistics.routes.js";
+import { StatisticsError } from "./modules/statistics/statistics.errors.js";
+import { predictionsRouter } from "./modules/predictions/predictions.routes.js";
+import { chatRouter } from "./modules/chat/chat.routes.js";
+import { notificationsRouter } from "./modules/notifications/notifications.routes.js";
+import { engagementRouter } from "./modules/engagement/engagement.routes.js";
+import { aiRouter } from "./modules/ai/ai.routes.js";
 
 export const app = express();
 
@@ -45,6 +52,12 @@ app.use("/api/teams", teamRoutes);
 app.use("/api/players", playerRoutes);
 app.use("/api/innings", inningsRouter);
 app.use("/api/scoring", scoringRouter);
+app.use("/api/statistics", statisticsRouter);
+app.use("/api/predictions", predictionsRouter);
+app.use("/api/chat", chatRouter);
+app.use("/api/notifications", notificationsRouter);
+app.use("/api/engagement", engagementRouter);
+app.use("/api/ai", aiRouter);
 
 app.use((_req, res) => {
     res.status(404).json({
@@ -86,13 +99,47 @@ app.use(
             return;
         }
 
+        if (error instanceof StatisticsError) {
+            res.status(error.statusCode).json({
+                error: {
+                    code: error.code,
+                    message: error.message,
+                },
+            });
+            return;
+        }
+
+        if (
+            typeof error === "object" &&
+            error !== null &&
+            "statusCode" in error &&
+            "code" in error &&
+            typeof (error as { statusCode?: unknown }).statusCode === "number" &&
+            typeof (error as { code?: unknown }).code === "string"
+        ) {
+            const normalized = error as {
+                statusCode: number;
+                code: string;
+                message?: string;
+            };
+            res.status(normalized.statusCode).json({
+                error: {
+                    code: normalized.code,
+                    message:
+                        typeof normalized.message === "string"
+                            ? normalized.message
+                            : "Request failed",
+                },
+            });
+            return;
+        }
+
         if (
             typeof error === "object" &&
             error !== null &&
             "code" in error &&
             error.code === "P2025"
-        ) {
-            res.status(404).json({
+        ) {            res.status(404).json({
                 error: {
                     code: "RESOURCE_NOT_FOUND",
                     message: "Requested resource was not found",
