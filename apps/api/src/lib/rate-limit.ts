@@ -1,9 +1,16 @@
-interface RateLimitBucket {
-    count: number;
-    resetAt: number;
-}
+import { Redis } from "ioredis";
+import { env } from "../config/env.js";
+import { logger } from "./logger.js";
 
-const buckets = new Map<string, RateLimitBucket>();
+const redis = new Redis(env.REDIS_URL, {
+    lazyConnect: true,
+    maxRetriesPerRequest: 3,
+    enableReadyCheck: true,
+});
+
+redis.on("error", (error) => {
+    logger.error({ error }, "Rate limit Redis connection error");
+});
 
 export interface RateLimitResult {
     allowed: boolean;
@@ -12,61 +19,65 @@ export interface RateLimitResult {
     retryAfterSeconds: number;
 }
 
-function pruneExpired(now: number) {
-    if (buckets.size < 10000) return;
-
-    for (const [key, bucket] of buckets) {
-        if (bucket.resetAt <= now) {
-            buckets.delete(key);
-        }
-    }
-}
-
-export function consumeRateLimit(
+export async function consumeRateLimit(
     key: string,
     limit: number,
     windowMs: number,
-): RateLimitResult {
+): Promise<RateLimitResult> {
     const now = Date.now();
-    pruneExpired(now);
+    const windowKey = `ratelimit:${key}`;
+    const ttlSeconds = Math.ceil(windowMs / 1000);
 
-    let bucket = buckets.get(key);
-    if (!bucket || bucket.resetAt <= now) {
-        bucket = { count: 0, resetAt: now + windowMs };
-        buckets.set(key, bucket);
-    }
+    try {
+        const current = await redis.incr(windowKey);
 
-    if (bucket.count >= limit) {
+        if (current === 1) {
+            await redis.expire(windowKey, ttlSeconds);
+        }
+
+        const ttl = await redis.ttl(windowKey);
+
+        if (current > limit) {
+            return {
+                allowed: false,
+                limit,
+                remaining: 0,
+                retryAfterSeconds: Math.max(1, ttl > 0 ? ttl : 1),
+            };
+        }
+
         return {
-            allowed: false,
+            allowed: true,
             limit,
-            remaining: 0,
-            retryAfterSeconds: Math.max(
-                1,
-                Math.ceil((bucket.resetAt - now) / 1000),
-            ),
+            remaining: limit - current,
+            retryAfterSeconds: 0,
+        };
+    } catch (error) {
+        logger.error({ error, key }, "Rate limit check failed, allowing request");
+        return {
+            allowed: true,
+            limit,
+            remaining: limit,
+            retryAfterSeconds: 0,
         };
     }
-
-    bucket.count += 1;
-
-    return {
-        allowed: true,
-        limit,
-        remaining: limit - bucket.count,
-        retryAfterSeconds: 0,
-    };
 }
 
-export function resetRateLimit(prefix?: string) {
-    if (!prefix) {
-        buckets.clear();
-        return;
-    }
-
-    for (const key of buckets.keys()) {
-        if (key.startsWith(prefix)) {
-            buckets.delete(key);
+export async function resetRateLimit(prefix?: string): Promise<void> {
+    try {
+        if (!prefix) {
+            const keys = await redis.keys("ratelimit:*");
+            if (keys.length > 0) {
+                await redis.del(...keys);
+            }
+            return;
         }
+
+        const keys = await redis.keys(`ratelimit:${prefix}*`);
+        if (keys.length > 0) {
+            await redis.del(...keys);
+        }
+    } catch (error) {
+        logger.error({ error, prefix }, "Rate limit reset failed");
     }
 }

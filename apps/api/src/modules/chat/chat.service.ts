@@ -138,7 +138,7 @@ export async function createChatMessage(
 ) {
     await ensureMatchExists(matchId);
 
-    const rateLimit = consumeRateLimit(
+    const rateLimit = await consumeRateLimit(
         `chat:${userId}:${matchId}`,
         CHAT_RATE_LIMIT,
         CHAT_RATE_WINDOW_MS,

@@ -1,5 +1,7 @@
 import type { Server as HttpServer } from "node:http";
 import { Server } from "socket.io";
+import { createAdapter } from "@socket.io/redis-adapter";
+import { Redis } from "ioredis";
 
 import { env } from "../config/env.js";
 import { logger } from "../lib/logger.js";
@@ -12,6 +14,8 @@ import { registerNotificationSocket } from "./notification.socket.js";
 import { setEmitterServer } from "./emitters.js";
 
 let io: Server | null = null;
+let pubClient: Redis | null = null;
+let subClient: Redis | null = null;
 
 function extractAuthToken(socket: {
     handshake: {
@@ -53,7 +57,15 @@ function extractAuthToken(socket: {
 }
 
 export function initializeSocket(server: HttpServer) {
+    pubClient = new Redis(env.REDIS_URL, {
+        lazyConnect: true,
+        maxRetriesPerRequest: 3,
+        enableReadyCheck: true,
+    });
+    subClient = pubClient.duplicate();
+
     const socketServer = new Server(server, {
+        adapter: createAdapter(pubClient, subClient),
         cors: {
             origin: env.WEB_ORIGIN,
             credentials: true,
@@ -221,7 +233,14 @@ export async function closeSocket() {
     io = null;
     setEmitterServer(null);
 
-    await new Promise<void>((resolve) => {
-        currentIO.close(() => resolve());
-    });
+    await Promise.all([
+        new Promise<void>((resolve) => {
+            currentIO.close(() => resolve());
+        }),
+        pubClient ? pubClient.quit() : Promise.resolve(),
+        subClient ? subClient.quit() : Promise.resolve(),
+    ]);
+
+    pubClient = null;
+    subClient = null;
 }

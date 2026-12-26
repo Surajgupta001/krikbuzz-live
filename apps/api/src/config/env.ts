@@ -16,6 +16,8 @@ const envSchema = z.object({
     REDIS_URL: z.string().url(),
 
     WEB_ORIGIN: z.string().url().default("http://localhost:3000"),
+
+    ALLOWED_ORIGINS: z.string().optional(),
     JWT_SECRET: z.string().min(32),
     JWT_ISSUER: z.string().default("krikbuzz-live"),
     JWT_AUDIENCE: z.string().default("krikbuzz-users"),

@@ -196,7 +196,7 @@ export async function sendReaction(
         throw new EngagementError("Match not found", 404, "MATCH_NOT_FOUND");
     }
 
-    const rateLimit = consumeRateLimit(
+    const rateLimit = await consumeRateLimit(
         `reaction:${userId}:${matchId}`,
         REACTION_RATE_LIMIT,
         REACTION_RATE_WINDOW_MS,

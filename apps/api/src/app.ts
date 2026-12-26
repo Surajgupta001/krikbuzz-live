@@ -32,10 +32,20 @@ app.disable("x-powered-by");
 
 app.use(helmet());
 
+const corsOrigin = (() => {
+    const origins = new Set<string>();
+    if (env.WEB_ORIGIN) origins.add(env.WEB_ORIGIN);
+    const additionalOrigins = env.ALLOWED_ORIGINS
+        ? env.ALLOWED_ORIGINS.split(",").map((o) => o.trim()).filter(Boolean)
+        : [];
+    for (const origin of additionalOrigins) origins.add(origin);
+    return Array.from(origins);
+})();
+
 app.use(
     cors({
-        origin: env.WEB_ORIGIN,
-        credentials: true
+        origin: corsOrigin,
+        credentials: true,
     })
 );
 

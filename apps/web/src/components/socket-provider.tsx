@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 
-import { API_URL } from "@/lib/api";
+import { SOCKET_URL } from "@/lib/api";
 import { useAuth } from "@/components/auth-provider";
 
 export type SocketStatus = "connecting" | "connected" | "disconnected";
@@ -27,7 +27,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     useEffect(() => {
         if (loading) return;
 
-        const instance = io(API_URL, {
+        const instance = io(SOCKET_URL, {
             withCredentials: true,
             transports: ["websocket", "polling"],
             reconnection: true,
