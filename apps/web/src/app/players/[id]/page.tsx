@@ -306,7 +306,7 @@ function PlayerDetailContent() {
                     onRetry={() => setProfileAttempt((attempt) => attempt + 1)}
                 />
                 <div className="mt-5 text-center">
-                    <Button variant="outline" render={<Link href="/players" />}>
+                    <Button variant="outline" nativeButton={false} render={<Link href="/players" />}>
                         <ArrowLeft className="h-3.5 w-3.5" /> Back to players
                     </Button>
                 </div>
@@ -325,7 +325,7 @@ function PlayerDetailContent() {
 
     return (
         <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
-            <Button variant="ghost" size="sm" className="-ml-2" render={<Link href="/players" />}>
+            <Button variant="ghost" size="sm" className="-ml-2" nativeButton={false} render={<Link href="/players" />}>
                 <ArrowLeft className="h-3.5 w-3.5" /> Back to players
             </Button>
 
@@ -734,3 +734,4 @@ export default function PlayerDetailPage() {
         </Suspense>
     );
 }
+

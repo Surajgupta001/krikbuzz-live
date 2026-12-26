@@ -90,10 +90,10 @@ export default function DashboardPage() {
                 title={`Welcome back, ${user.name.split(" ")[0]}`}
                 description="Your matches, predictions, engagement and quick actions — all in one place."
             >
-                <Button variant="outline" render={<Link href="/matches" />}>
+                <Button variant="outline" nativeButton={false} render={<Link href="/matches" />}>
                     <Activity className="h-4 w-4" /> All matches
                 </Button>
-                <Button render={<Link href="/predictions" />}>
+                <Button nativeButton={false} render={<Link href="/predictions" />}>
                     <Target className="h-4 w-4" /> Predictions
                 </Button>
             </PageHeading>
@@ -157,7 +157,7 @@ export default function DashboardPage() {
                             <h2 className="text-xl font-black">Live now</h2>
                             <p className="text-sm text-muted-foreground">Jump straight into the action.</p>
                         </div>
-                        <Button variant="ghost" size="sm" render={<Link href="/matches" />}>
+                        <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/matches" />}>
                             View all <ArrowRight className="h-3.5 w-3.5" />
                         </Button>
                     </div>
@@ -283,7 +283,7 @@ export default function DashboardPage() {
                                     You haven&apos;t made a prediction yet. Open any scheduled match to pick a winner.
                                 </p>
                             )}
-                            <Button variant="outline" size="sm" className="w-full" render={<Link href="/predictions" />}>
+                            <Button variant="outline" size="sm" className="w-full" nativeButton={false} render={<Link href="/predictions" />}>
                                 View prediction history
                             </Button>
                         </CardContent>
@@ -316,7 +316,7 @@ export default function DashboardPage() {
                                     </div>
                                 ))
                             )}
-                            <Button variant="ghost" size="sm" className="w-full" render={<Link href="/notifications" />}>
+                            <Button variant="ghost" size="sm" className="w-full" nativeButton={false} render={<Link href="/notifications" />}>
                                 All notifications <ArrowRight className="h-3.5 w-3.5" />
                             </Button>
                         </CardContent>
@@ -342,7 +342,7 @@ export default function DashboardPage() {
                                     key={item.href}
                                     variant="outline"
                                     className="justify-start"
-                                    render={<Link href={item.href} />}
+                                    nativeButton={false} render={<Link href={item.href} />}
                                 >
                                     <item.icon className="h-3.5 w-3.5" /> {item.label}
                                 </Button>
@@ -398,3 +398,4 @@ export default function DashboardPage() {
         </main>
     );
 }
+

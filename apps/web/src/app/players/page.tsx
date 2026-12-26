@@ -554,7 +554,7 @@ function PlayersContent() {
                                     </div>
 
                                     <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-4">
-                                        <Button size="sm" variant="outline" render={<Link href={`/players/${player.id}`} />}>
+                                        <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/players/${player.id}`} />}>
                                             View profile
                                         </Button>
                                         {user?.role === "ADMIN" && (
@@ -615,3 +615,4 @@ export default function PlayersPage() {
         </Suspense>
     );
 }
+

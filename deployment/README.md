@@ -30,7 +30,7 @@
                      |
                      v
              AI PROVIDER API
-    (Groq / OpenAI — configured via env vars)
+     (Groq — configured via env vars)
 ```
 
 ## Hosting Decisions
@@ -66,7 +66,7 @@ Recommended: Railway, Render, or Fly.io — any platform that supports:
 - Used for: Socket.IO Redis adapter, rate limiting, caching
 
 ### AI Provider
-- Groq or OpenAI (OpenAI-compatible Chat Completions API)
+- Groq (OpenAI-compatible Chat Completions API)
 - API key stored as backend secret only
 - Never exposed to frontend
 

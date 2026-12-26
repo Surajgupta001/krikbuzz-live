@@ -161,10 +161,11 @@ export function AuthRequired({
             description={description}
             action={
                 <div className="flex gap-2">
-                    <Button render={<Link href="/login" />}>Sign in</Button>
-                    <Button variant="outline" render={<Link href="/signup" />}>Create account</Button>
+                    <Button nativeButton={false} render={<Link href="/login" />}>Sign in</Button>
+                    <Button variant="outline" nativeButton={false} render={<Link href="/signup" />}>Create account</Button>
                 </div>
             }
         />
     );
 }
+

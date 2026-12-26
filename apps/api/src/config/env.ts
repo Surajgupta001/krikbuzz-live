@@ -37,7 +37,6 @@ const envSchema = z.object({
 
     GROQ_API_KEY: z.string().trim().optional(),
     GROQ_MODEL: z.string().trim().optional(),
-    OPENAI_API_KEY: z.string().trim().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
