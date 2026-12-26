@@ -1,6 +1,7 @@
 
 import { prisma } from "../../lib/prisma.js";
 import type { Prisma } from "../../generated/prisma/client.js";
+import { notifyMatchStartedAfterCommit } from "../engagement/engagement.hooks.js";
 import type {CreateMatchInput, UpdateMatchInput, ListMatchesQuery } from "./match.types.js";
 
 class MatchServiceError extends Error {
@@ -141,6 +142,23 @@ export async function getMatchById(id: string) {
         where: { id },
         include: {
             ...matchRelations,
+            playerOfMatch: {
+                select: {
+                    id: true,
+                    name: true,
+                    fullName: true,
+                    country: true,
+                    role: true,
+                    image: true,
+                    team: {
+                        select: {
+                            id: true,
+                            name: true,
+                            shortName: true,
+                        },
+                    },
+                },
+            },
             innings: {
                 orderBy: {
                     inningsNumber: "asc",
@@ -165,7 +183,9 @@ export async function updateMatch(
     id: string,
     input: UpdateMatchInput,
 ) {
-    return prisma.$transaction(async (tx) => {
+    let startedMatch = false;
+
+    const match = await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT "id" FROM "Match" WHERE "id" = ${id} FOR UPDATE`;
 
         const existingMatch = await tx.match.findUnique({
@@ -299,10 +319,20 @@ export async function updateMatch(
             };
         }
 
+        startedMatch =
+            existingMatch.status === "SCHEDULED" &&
+            input.status === "LIVE";
+
         return tx.match.update({
             where: { id },
             data: updateData,
             include: matchRelations,
         });
     });
+
+    if (startedMatch) {
+        await notifyMatchStartedAfterCommit(id);
+    }
+
+    return match;
 }

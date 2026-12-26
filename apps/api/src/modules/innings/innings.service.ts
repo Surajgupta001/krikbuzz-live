@@ -4,6 +4,12 @@ import { emitToMatch } from "../../realtime/socket.js";
 import type { CreateInningsInput } from "./innings.types.js";
 import { recalculateMatchResult } from "../matches/match-result.service.js";
 import { followOnLeadThreshold } from "../matches/match-result.calculator.js";
+import {
+    evaluatePredictionsAfterResult,
+    notifyInningsStartedAfterCommit,
+    notifyMatchResultAfterCommit,
+    notifyMatchStartedAfterCommit,
+} from "../engagement/engagement.hooks.js";
 
 export class InningsServiceError extends Error {
     constructor(
@@ -27,7 +33,7 @@ async function createInningsRecord(
     input: CreateInningsInput,
     followOn = false,
 ) {
-    const innings = await prisma.$transaction(async (tx) => {
+    const { innings, startedMatch } = await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT "id" FROM "Match" WHERE "id" = ${input.matchId} FOR UPDATE`;
 
         const match = await tx.match.findUnique({
@@ -235,20 +241,32 @@ async function createInningsRecord(
             include: inningsInclude,
         });
 
-        if (match.status === "SCHEDULED") {
+        const startedMatch = match.status === "SCHEDULED";
+
+        if (startedMatch) {
             await tx.match.update({
                 where: { id: match.id },
                 data: { status: "LIVE" },
             });
         }
 
-        return innings;
+        return { innings, startedMatch };
     });
 
     emitToMatch(innings.matchId, "innings:started", {
         inningsId: innings.id,
         innings,
     });
+
+    await notifyInningsStartedAfterCommit({
+        id: innings.id,
+        matchId: innings.matchId,
+        inningsNumber: innings.inningsNumber,
+    });
+
+    if (startedMatch) {
+        await notifyMatchStartedAfterCommit(innings.matchId);
+    }
 
     return innings;
 }
@@ -366,6 +384,15 @@ export async function declareInnings(inningsId: string) {
                 match: matchResult.match,
                 result: matchResult.calculation,
             });
+        }
+
+        await evaluatePredictionsAfterResult(innings.matchId);
+
+        if (
+            matchResult.match.status === "COMPLETED" &&
+            matchResult.match.resultType
+        ) {
+            await notifyMatchResultAfterCommit(matchResult.match);
         }
     }
 

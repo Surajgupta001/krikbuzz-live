@@ -1,6 +1,10 @@
 import type { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { emitToMatch } from "../../realtime/socket.js";
+import {
+    evaluatePredictionsAfterResult,
+    notifyMatchResultAfterCommit,
+} from "../engagement/engagement.hooks.js";
 import { calculateMatchResult } from "./match-result.calculator.js";
 
 export { calculateMatchResult, followOnLeadThreshold } from "./match-result.calculator.js";
@@ -189,5 +193,9 @@ export async function finalizeMatch(
     };
     emitToMatch(matchId, "match:result_updated", payload);
     emitToMatch(matchId, "match:completed", payload);
+
+    await evaluatePredictionsAfterResult(matchId);
+    await notifyMatchResultAfterCommit(result);
+
     return result;
 }

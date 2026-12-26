@@ -46,6 +46,40 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
     }
 }
 
+export async function optionalAuthenticate(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+) {
+    try {
+        const authorization = req.headers.authorization;
+        const bearerToken = authorization?.startsWith("Bearer ")
+            ? authorization.slice(7)
+            : undefined;
+        const token = bearerToken || req.cookies?.[COOKIE_NAME];
+
+        if (!token) {
+            next();
+            return;
+        }
+
+        const payload = await verifyAccessToken(token);
+        if (
+            payload.sub &&
+            (payload.role === Role.FAN || payload.role === Role.ADMIN)
+        ) {
+            res.locals.auth = {
+                userId: payload.sub,
+                role: payload.role,
+            };
+        }
+    } catch {
+        res.locals.auth = undefined;
+    }
+
+    next();
+}
+
 export function authorize(...allowedRoles: Role[]) {
     return (_req: Request, res: Response, next: NextFunction) => {
         const auth = res.locals.auth as | { userId: string; role: Role } | undefined;

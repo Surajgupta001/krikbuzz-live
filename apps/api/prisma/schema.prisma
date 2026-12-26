@@ -59,6 +59,43 @@ enum WicketType {
   OTHER
 }
 
+enum PredictionStatus {
+  PENDING
+  CORRECT
+  INCORRECT
+}
+
+enum ChatReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+enum ReactionType {
+  SIX
+  FOUR
+  WICKET
+  AMAZING
+  SUPPORT_TEAM_A
+  SUPPORT_TEAM_B
+}
+
+enum NotificationType {
+  MATCH_STARTED
+  MATCH_COMPLETED
+  INNINGS_STARTED
+  WICKET_FALLEN
+  MATCH_RESULT
+  PREDICTION_RESULT
+  PLAYER_OF_MATCH
+  GENERAL
+}
+
+enum AIMessageRole {
+  USER
+  ASSISTANT
+}
+
 model User {
   id           String   @id @default(uuid())
   name         String
@@ -68,8 +105,14 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  predictions  Prediction[]
-  chatMessages ChatMessage[]
+  predictions         Prediction[]
+  chatMessages        ChatMessage[]
+  deletedChatMessages ChatMessage[]           @relation("ChatMessageDeletedBy")
+  chatReports         ChatReport[]
+  reviewedChatReports ChatReport[]            @relation("ChatReportReviewedBy")
+  notifications       Notification[]
+  reactionAggregates  UserReactionAggregate[]
+  aiConversations     AIConversation[]
 }
 
 model Match {
@@ -86,28 +129,39 @@ model Match {
   scheduledAt DateTime?
 
   // Match result
-  resultType    MatchResultType?
-  resultSummary String?
-  winnerTeamId  String?
-  completedAt   DateTime?
+  resultType      MatchResultType?
+  resultSummary   String?
+  winnerTeamId    String?
+  playerOfMatchId String?
+  completedAt     DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  teamARecord Team? @relation("MatchTeamA", fields: [teamAId], references: [id], onDelete: SetNull)
-  teamBRecord Team? @relation("MatchTeamB", fields: [teamBId], references: [id], onDelete: SetNull)
-  winnerTeam  Team? @relation("MatchWinner", fields: [winnerTeamId], references: [id], onDelete: SetNull)
+  teamARecord   Team?   @relation("MatchTeamA", fields: [teamAId], references: [id], onDelete: SetNull)
+  teamBRecord   Team?   @relation("MatchTeamB", fields: [teamBId], references: [id], onDelete: SetNull)
+  winnerTeam    Team?   @relation("MatchWinner", fields: [winnerTeamId], references: [id], onDelete: SetNull)
+  playerOfMatch Player? @relation("PlayerOfMatch", fields: [playerOfMatchId], references: [id], onDelete: SetNull)
 
-  balls        Ball[]
-  innings      Innings[]
-  predictions  Prediction[]
-  chatMessages ChatMessage[]
+  balls                  Ball[]
+  innings                Innings[]
+  predictions            Prediction[]
+  chatMessages           ChatMessage[]
+  reactionAggregates     MatchReactionAggregate[]
+  userReactionAggregates UserReactionAggregate[]
+  notifications          Notification[]
+  aiCommentaries         AICommentary[]
+  aiInningsSummaries     AIInningsSummary[]
+  aiInsights             AIInsights?
+  aiConversations        AIConversation[]
 
   @@index([status, scheduledAt])
   @@index([createdAt])
+  @@index([format])
   @@index([teamAId])
   @@index([teamBId])
   @@index([winnerTeamId])
+  @@index([playerOfMatchId])
 }
 
 model Innings {
@@ -145,7 +199,9 @@ model Innings {
   nonStriker    Player? @relation("InningsNonStriker", fields: [nonStrikerId], references: [id], onDelete: SetNull)
   currentBowler Player? @relation("InningsBowler", fields: [currentBowlerId], references: [id], onDelete: SetNull)
 
-  balls Ball[]
+  balls          Ball[]
+  aiCommentaries AICommentary[]
+  aiSummary      AIInningsSummary?
 
   @@unique([matchId, inningsNumber])
   @@index([matchId, status])
@@ -199,43 +255,131 @@ model Ball {
   dismissedPlayer Player? @relation("DismissedPlayer", fields: [dismissedPlayerId], references: [id], onDelete: SetNull)
   fielder         Player? @relation("Fielder", fields: [fielderId], references: [id], onDelete: SetNull)
 
-  commentary String?
+  commentary   String?
+  aiCommentary AICommentary?
 
   @@unique([matchId, seq])
   @@index([matchId, innings, over])
   @@index([inningsId, seq])
   @@index([strikerId])
+  @@index([nonStrikerId])
   @@index([bowlerId])
+  @@index([dismissedPlayerId])
+  @@index([fielderId])
 }
 
 model Prediction {
-  id        String   @id @default(uuid())
-  userId    String
-  matchId   String
-  innings   Int
-  over      Int
-  bucket    Int
-  points    Int      @default(0)
-  createdAt DateTime @default(now())
+  id                    String           @id @default(uuid())
+  userId                String
+  matchId               String
+  predictedWinnerTeamId String
+  status                PredictionStatus @default(PENDING)
+  evaluatedAt           DateTime?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
 
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
   match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, matchId, innings, over])
-  @@index([matchId, innings, over])
+  @@unique([userId, matchId])
+  @@index([matchId, status])
+  @@index([matchId, predictedWinnerTeamId])
+  @@index([predictedWinnerTeamId])
 }
 
 model ChatMessage {
-  id        String   @id @default(uuid())
+  id             String    @id @default(uuid())
+  userId         String
+  matchId        String
+  text           String
+  isDeleted      Boolean   @default(false)
+  deletedAt      DateTime?
+  deletedById    String?
+  deletionReason String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match     Match        @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  deletedBy User?        @relation("ChatMessageDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+  reports   ChatReport[]
+
+  @@index([matchId, isDeleted, createdAt])
+  @@index([userId, matchId, createdAt])
+  @@index([deletedById])
+}
+
+model ChatReport {
+  id             String           @id @default(uuid())
+  userId         String
+  messageId      String
+  reason         String
+  status         ChatReportStatus @default(OPEN)
+  reviewedById   String?
+  reviewedAt     DateTime?
+  resolutionNote String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message    ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  reviewedBy User?       @relation("ChatReportReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, messageId])
+  @@index([messageId, status])
+  @@index([status, createdAt])
+  @@index([reviewedById])
+}
+
+model MatchReactionAggregate {
+  id        String       @id @default(uuid())
+  matchId   String
+  type      ReactionType
+  count     Int          @default(0)
+  updatedAt DateTime     @updatedAt
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, type])
+  @@index([matchId])
+}
+
+model UserReactionAggregate {
+  id        String       @id @default(uuid())
   userId    String
   matchId   String
-  text      String
-  createdAt DateTime @default(now())
+  type      ReactionType
+  count     Int          @default(0)
+  updatedAt DateTime     @updatedAt
 
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
   match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
 
-  @@index([matchId, createdAt])
+  @@unique([userId, matchId, type])
+  @@index([userId])
+  @@index([matchId, type])
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  type      NotificationType
+  title     String
+  message   String
+  data      Json?
+  dedupeKey String?
+  isRead    Boolean          @default(false)
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match   Match?  @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  matchId String?
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, isRead, createdAt])
+  @@index([userId, createdAt])
+  @@index([type])
 }
 
 model Team {
@@ -290,9 +434,118 @@ model Player {
   dismissals         Ball[] @relation("DismissedPlayer")
   fieldingDismissals Ball[] @relation("Fielder")
 
+  // Awards
+  playerOfMatchAwards Match[] @relation("PlayerOfMatch")
+
   @@index([name])
   @@index([country])
   @@index([role])
   @@index([teamId])
   @@index([createdAt])
+}
+
+model AIConversation {
+  id        String   @id @default(uuid())
+  userId    String
+  matchId   String
+  title     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match    Match       @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  messages AIMessage[]
+
+  @@index([userId, matchId, updatedAt])
+  @@index([matchId])
+}
+
+model AIMessage {
+  id             String        @id @default(uuid())
+  conversationId String
+  role           AIMessageRole
+  content        String        @db.Text
+  createdAt      DateTime      @default(now())
+
+  conversation AIConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+model AICommentary {
+  id            String   @id @default(uuid())
+  ballId        String   @unique
+  matchId       String
+  inningsId     String?
+  content       String   @db.Text
+  provider      String
+  model         String
+  promptVersion String
+  generatedAt   DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  ball    Ball     @relation(fields: [ballId], references: [id], onDelete: Cascade)
+  match   Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  innings Innings? @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+
+  @@index([matchId, generatedAt])
+  @@index([inningsId])
+}
+
+model AIInningsSummary {
+  id            String   @id @default(uuid())
+  inningsId     String   @unique
+  matchId       String
+  content       Json
+  sourceVersion String
+  provider      String
+  model         String
+  promptVersion String
+  generatedAt   DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  innings Innings @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+  match   Match   @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@index([matchId, generatedAt])
+}
+
+model AIInsights {
+  id            String   @id @default(uuid())
+  matchId       String   @unique
+  content       Json
+  sourceVersion String
+  provider      String
+  model         String
+  promptVersion String
+  generatedAt   DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@index([matchId, generatedAt])
+}
+
+model AIUsage {
+  id               String   @id @default(uuid())
+  userId           String?
+  matchId          String?
+  operation        String
+  provider         String
+  model            String
+  success          Boolean
+  errorCode        String?
+  promptTokens     Int?
+  completionTokens Int?
+  totalTokens      Int?
+  latencyMs        Int
+  createdAt        DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([matchId, createdAt])
+  @@index([userId, createdAt])
+  @@index([operation, createdAt])
 }
