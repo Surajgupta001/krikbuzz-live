@@ -3,9 +3,10 @@ import argon2 from "argon2";
 import { prisma } from "../../lib/prisma.js";
 import { Role } from "../../generated/prisma/client.js";
 
-import type { SignupInput, LoginInput } from "./auth.schema.js";
+import type { SignupInput, LoginInput, ForgotPasswordInput } from "./auth.schema.js";
 
 import { signAccessToken } from "./token.service.js";
+import { env } from "../../config/env.js";
 
 export class AuthError extends Error {
     constructor(
@@ -117,5 +118,27 @@ export async function login(input: LoginInput) {
     return {
         token,
         user: publicUser(user),
+    };
+}
+
+export async function forgotPassword(input: ForgotPasswordInput) {
+    const user = await prisma.user.findUnique({
+        where: { email: input.email },
+    });
+
+    // Idempotent: always succeed to prevent email enumeration.
+    if (user) {
+        const resetToken = await signAccessToken(user.id, user.role);
+
+        if (env.NODE_ENV === "development") {
+            // eslint-disable-next-line no-console
+            console.log(
+                `[auth:forgot-password] reset token for ${user.email}: ${resetToken}`
+            );
+        }
+    }
+
+    return {
+        message: "If an account exists for this email, a reset link has been sent.",
     };
 }

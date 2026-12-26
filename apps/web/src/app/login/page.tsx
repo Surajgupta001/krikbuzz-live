@@ -42,11 +42,11 @@ export default function LoginPage() {
     }
 
     return (
-        <main className="pitch-glow flex min-h-screen items-center justify-center px-4 py-10">
+        <main className="pitch-glow flex min-h-screen items-center justify-center px-4 py-10 animate-in fade-in zoom-in duration-500">
             <div className="grid w-full max-w-5xl items-center gap-10 lg:grid-cols-2">
                 <section className="hidden lg:block">
                     <Link href="/" className="inline-flex items-center gap-2 text-2xl font-black tracking-tight">
-                        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-lg shadow-primary/20">
                             K
                         </span>
                         <span>
@@ -68,7 +68,7 @@ export default function LoginPage() {
                             { icon: LockKeyhole, text: "Secure cookie-based sessions" },
                         ].map((item) => (
                             <li key={item.text} className="flex items-center gap-3">
-                                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
                                     <item.icon className="h-4 w-4" />
                                 </span>
                                 {item.text}
@@ -77,13 +77,18 @@ export default function LoginPage() {
                     </ul>
                 </section>
 
-                <Card className="mx-auto w-full max-w-md border-border/80 bg-card/95 shadow-2xl shadow-black/20 backdrop-blur">
+                <Card className="mx-auto w-full max-w-md auth-glass">
                     <CardHeader className="space-y-2">
-                        <Link href="/" className="text-xl font-black lg:hidden">
-                            <span className="text-primary">KRIK</span>BUZZ
+                        <Link href="/" className="inline-flex items-center gap-2 text-xl font-black tracking-tight lg:hidden">
+                            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                                K
+                            </span>
+                            <span>
+                                <span className="text-primary">KRIK</span>BUZZ
+                            </span>
                         </Link>
                         <CardTitle className="text-2xl font-black">Welcome back</CardTitle>
-                        <CardDescription>Sign in to your Krikbuzz Live account.</CardDescription>
+                        <CardDescription className="text-muted-foreground">Sign in to your Krikbuzz Live account.</CardDescription>
                     </CardHeader>
                     <CardContent>
                         <form onSubmit={handleLogin} className="space-y-5" noValidate>
@@ -99,7 +104,7 @@ export default function LoginPage() {
                                         onChange={(event) => setEmail(event.target.value)}
                                         required
                                         autoComplete="email"
-                                        className="h-10 pl-9"
+                                        className="h-11 pl-10 glass-input focus-ring"
                                     />
                                 </div>
                             </div>
@@ -115,13 +120,13 @@ export default function LoginPage() {
                                         onChange={(event) => setPassword(event.target.value)}
                                         required
                                         autoComplete="current-password"
-                                        className="h-10 pl-9 pr-10"
+                                        className="h-11 pl-10 pr-10 glass-input focus-ring"
                                     />
                                     <button
                                         type="button"
                                         onClick={() => setShowPassword((value) => !value)}
                                         aria-label={showPassword ? "Hide password" : "Show password"}
-                                        className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                        className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
                                     >
                                         {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                                     </button>
@@ -140,7 +145,7 @@ export default function LoginPage() {
                             <Button
                                 type="submit"
                                 disabled={loading}
-                                className="h-10 w-full font-bold"
+                                className="h-11 w-full font-bold focus-ring"
                             >
                                 {loading ? "Signing in..." : "Sign in"}
                                 {!loading && <ArrowRight className="h-4 w-4" />}
@@ -148,8 +153,14 @@ export default function LoginPage() {
                         </form>
 
                         <p className="mt-6 text-center text-sm text-muted-foreground">
+                            Forgot your password?{" "}
+                            <Link href="/forgot-password" className="font-semibold text-primary hover:underline transition-colors">
+                                Reset password
+                            </Link>
+                        </p>
+                        <p className="mt-6 text-center text-sm text-muted-foreground">
                             New to Krikbuzz?{" "}
-                            <Link href="/signup" className="font-semibold text-primary hover:underline">
+                            <Link href="/signup" className="font-semibold text-primary hover:underline transition-colors">
                                 Create a free account
                             </Link>
                         </p>

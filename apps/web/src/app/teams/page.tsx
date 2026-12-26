@@ -45,7 +45,7 @@ function TeamsContent() {
     const [search, setSearch] = useState("");
     const [country, setCountry] = useState("");
     const [page, setPage] = useState(1);
-    const [limit, setLimit] = useState("12");
+    const [limit] = useState("12");
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");

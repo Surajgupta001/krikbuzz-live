@@ -1,8 +1,8 @@
 import type { Request, Response, NextFunction } from "express";
 
-import { signupSchema, loginSchema } from "./auth.schema.js";
+import { signupSchema, loginSchema, forgotPasswordSchema } from "./auth.schema.js";
 
-import { signup, login } from "./auth.service.js";
+import { signup, login, forgotPassword } from "./auth.service.js";
 
 import { env } from "../../config/env.js";
 
@@ -55,4 +55,22 @@ export async function logoutController(_req: Request, res: Response) {
     res.status(200).json({
         message: "Logged out successfully",
     });
+}
+
+export async function forgotPasswordController(
+    req: Request,
+    res: Response,
+    next: NextFunction
+) {
+    try {
+        const input = forgotPasswordSchema.parse(req.body);
+        const result = await forgotPassword(input);
+
+        res.status(200).json({
+            success: true,
+            message: result.message,
+        });
+    } catch (error) {
+        next(error);
+    }
 }
