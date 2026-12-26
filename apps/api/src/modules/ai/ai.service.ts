@@ -21,10 +21,10 @@ function readLimitNumber(name: string, fallback: number): number {
     return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
-export function enforceServiceAIRateLimit(keySuffix: string) {
+export async function enforceServiceAIRateLimit(keySuffix: string) {
     const max = readLimitNumber("AI_RATE_LIMIT_MAX", 30);
     const windowMs = readLimitNumber("AI_RATE_LIMIT_WINDOW_MS", 60000);
-    const result = consumeRateLimit(
+    const result = await consumeRateLimit(
         `ai:service:${keySuffix}`,
         max,
         windowMs,
@@ -51,7 +51,7 @@ export async function generateAIStructured<T>(input: {
     maxTokens?: number;
     temperature?: number;
 }): Promise<AIProviderStructuredResult<T>> {
-    enforceServiceAIRateLimit(
+    await enforceServiceAIRateLimit(
         input.rateLimitKey ??
             input.userId ??
             (input.matchId ? `match:${input.matchId}` : "anonymous"),

@@ -125,11 +125,11 @@ export class LLMProvider implements AIProvider {
         this.now = dependencies.now ?? Date.now;
     }
 
-    private enforceRateLimit(request: AIProviderGenerationRequest) {
+    private async enforceRateLimit(request: AIProviderGenerationRequest) {
         const key =
             request.userId ??
             (request.matchId ? `match:${request.matchId}` : "anonymous");
-        const result = consumeRateLimit(
+        const result = await consumeRateLimit(
             `ai:${this.config.provider}:${key}`,
             this.config.rateLimitMax,
             this.config.rateLimitWindowMs,
@@ -149,7 +149,7 @@ export class LLMProvider implements AIProvider {
         payload: Record<string, unknown>,
         request: AIProviderGenerationRequest,
     ): Promise<Response> {
-        this.enforceRateLimit(request);
+        await this.enforceRateLimit(request);
 
         const url = `${this.config.baseUrl}/chat/completions`;
         let lastError: AIError | null = null;
