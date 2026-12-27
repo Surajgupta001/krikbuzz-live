@@ -35,9 +35,9 @@ All backend variables are server-only. **Never** expose these to the frontend.
 | `JWT_ISSUER` | No | JWT issuer (default: `krikbuzz-live`) | `krikbuzz-live` |
 | `JWT_AUDIENCE` | No | JWT audience (default: `krikbuzz-users`) | `krikbuzz-users` |
 | `JWT_EXPIRES_IN` | No | JWT expiry (default: `15m`) | `15m` |
-| `AI_PROVIDER` | No | AI provider name (`groq`, `openai`, etc.) | `groq` |
-| `AI_API_KEY` | No | AI provider API key | `sk-...` |
-| `AI_MODEL` | No | AI model name | `llama-3.1-70b-versatile` |
+| `AI_PROVIDER` | No | AI provider name (`groq`) | `groq` |
+| `AI_API_KEY` | No | AI provider API key | `gsk_...` |
+| `AI_MODEL` | No | AI model name | `llama-3.1-8b-instant` |
 | `AI_BASE_URL` | No | AI provider base URL | `https://api.groq.com/openai/v1` |
 | `AI_TIMEOUT_MS` | No | AI request timeout in ms | `30000` |
 | `AI_MAX_TOKENS` | No | Max completion tokens | `1000` |

@@ -6,7 +6,7 @@
 
 Krikbuzz Live is a full-stack cricket platform designed to deliver real-time match experiences, ball-by-ball scoring, player and team statistics, AI-powered commentary, match predictions, fan engagement, and live match discussions.
 
-Built using a modern monorepo architecture, the platform combines a Next.js frontend, Express.js backend, PostgreSQL database, Prisma ORM, Redis, Socket.IO, and AI integrations through Groq and OpenAI.
+Built using a modern monorepo architecture, the platform combines a Next.js frontend, Express.js backend, PostgreSQL database, Prisma ORM, Redis, Socket.IO, and AI integrations through Groq.
 
 The application is designed around modular backend architecture, real-time communication, structured data management, secure authentication, and an extensible feature-based design.
 
@@ -90,7 +90,7 @@ The platform follows a modular full-stack architecture in which the frontend, ba
 | Cache and Pub/Sub | Redis 7                             |
 | Real-Time         | Socket.IO                           |
 | Authentication    | JWT, jose, Argon2                   |
-| AI Providers      | Groq / OpenAI                       |
+| AI Providers | Groq |
 | Frontend Hosting  | Vercel                              |
 | API Hosting       | Persistent Node/Bun-compatible host |
 
@@ -178,7 +178,7 @@ The platform follows a modular full-stack architecture in which the frontend, ba
 - AI chat conversations.
 - AI usage tracking.
 - Token and latency logging.
-- Groq and OpenAI provider support.
+- Groq provider support.
 
 ---
 
@@ -207,7 +207,7 @@ Krikbuzz Live uses a modern TypeScript-oriented technology stack.
 | UI Primitives    | @base-ui/react | 1.10.0                   |
 | Validation       | Zod            | 4.6.7                    |
 | Logging          | Pino           | 10.4.0                   |
-| AI Providers     | Groq / OpenAI  | Configurable             |
+| AI Providers | Groq | Configurable |
 | Testing          | Vitest         | Repository dependency    |
 | Infrastructure   | Neon + Upstash | Managed cloud services   |
 | Frontend Hosting | Vercel         | —                        |
@@ -315,9 +315,9 @@ Pino provides structured logging for backend operations.
 - `jose` supports JWT-related authentication.
 - `argon2` provides password hashing.
 
-### Groq and OpenAI
+### Groq
 
-These providers power the application's AI functionality through configurable provider integration.
+Groq powers the application's AI functionality through configurable provider integration.
 
 ---
 
@@ -357,7 +357,6 @@ flowchart TB
     subgraph AI["AI Layer"]
         AISERVICE["AI Service"]
         GROQ["Groq"]
-        OPENAI["OpenAI"]
     end
 
     SHARED["@krikbuzz/shared"]
@@ -383,7 +382,6 @@ flowchart TB
 
     MODULES --> AISERVICE
     AISERVICE --> GROQ
-    AISERVICE --> OPENAI
 
     NEXT -.-> SHARED
     EXPRESS -.-> SHARED
@@ -980,7 +978,7 @@ sequenceDiagram
 
 # 11. AI Integration
 
-Krikbuzz Live integrates Groq and OpenAI for AI-powered cricket functionality.
+Krikbuzz Live integrates Groq for AI-powered cricket functionality.
 
 The provider can be selected using the `AI_PROVIDER` environment variable.
 
@@ -1010,10 +1008,8 @@ flowchart TD
     SERVICE --> CONFIG["Provider Configuration"]
 
     CONFIG --> GROQ["Groq Provider"]
-    CONFIG --> OPENAI["OpenAI Provider"]
 
     GROQ --> RESPONSE["Generated AI Response"]
-    OPENAI --> RESPONSE
 
     RESPONSE --> PERSIST["Persist AI Output"]
     PERSIST --> USAGE["AI Usage Tracking"]
@@ -1400,7 +1396,7 @@ The following are the major engineering challenges addressed by the documented a
 
 **Approach:**
 
-- Support Groq and OpenAI.
+- Support Groq.
 - Configure the provider using environment variables.
 - Keep AI functionality inside a dedicated backend module.
 - Track token usage and latency.
@@ -1465,7 +1461,7 @@ The following are the major engineering challenges addressed by the documented a
 | Argon2         | Password hashing                        | Password verification has computational cost                         |
 | Zod            | Runtime validation                      | Schemas must remain synchronized with application contracts          |
 | Pino           | Structured logging                      | Logging configuration requires care                                  |
-| Groq / OpenAI  | AI provider flexibility                 | External APIs introduce latency, cost, and availability dependencies |
+| Groq | AI provider flexibility | External APIs introduce latency, cost, and availability dependencies |
 
 ---
 
@@ -1670,7 +1666,7 @@ Krikbuzz Live uses a split hosting model:
 | Backend (Express + Socket.IO) | Persistent host (Railway / Render / Fly.io) | Socket.IO requires persistent WebSocket connections; Express `server.listen()` is incompatible with Vercel Functions |
 | Database | Managed PostgreSQL (Neon / Supabase / RDS) | Prisma ORM, persistent connections |
 | Cache / Adapter | Managed Redis (Upstash / Redis Cloud / Elasticache) | Socket.IO Redis adapter, rate limiting |
-| AI Provider | Groq / OpenAI | API key stored server-side only |
+| AI Provider | Groq | API key stored server-side only |
 
 ## Why the Backend Does Not Deploy to Vercel Functions
 
@@ -1765,7 +1761,7 @@ The project separates frontend and backend deployment.
 - Backend: Persistent host such as Railway, Render, or Fly.io.
 - Database: PostgreSQL.
 - Shared infrastructure: Redis.
-- AI: Groq or OpenAI.
+- AI: Groq.
 
 The Express API should run on a persistent host rather than Vercel Functions because the application uses Socket.IO.
 
@@ -1792,7 +1788,6 @@ flowchart TB
 
     subgraph PROVIDERS["External AI Services"]
         GROQ["Groq"]
-        OPENAI["OpenAI"]
     end
 
     USER --> NEXT
@@ -1804,7 +1799,6 @@ flowchart TB
     MODULES --> REDIS
     SOCKET <--> REDIS
     MODULES --> GROQ
-    MODULES --> OPENAI
 ```
 
 ## Production Checklist

@@ -21,13 +21,13 @@ bun run db:push
 bun run db:generate
 ```
 
-Configure an OpenAI-compatible Chat Completions provider:
+Configure Groq (OpenAI-compatible Chat Completions API):
 
 ```bash
-AI_PROVIDER="groq"                  # groq | openai | openai-compatible
+AI_PROVIDER="groq"                  # groq | openai-compatible
 AI_API_KEY=""
-AI_MODEL=""                         # defaults to llama-3.1-8b-instant for groq, gpt-4o-mini for openai
-AI_BASE_URL=""                      # required for openai-compatible; provider default otherwise
+AI_MODEL=""                         # defaults to llama-3.1-8b-instant
+AI_BASE_URL="https://api.groq.com/openai/v1"
 AI_TIMEOUT_MS=30000
 AI_MAX_TOKENS=1000
 AI_TEMPERATURE=0.4
@@ -36,7 +36,7 @@ AI_RETRY_DELAY_MS=250
 AI_RATE_LIMIT_MAX=30
 AI_RATE_LIMIT_WINDOW_MS=60000
 
-# Provider-specific fallbacks when AI_API_KEY / AI_MODEL are empty
+# Provider-specific fallback when AI_API_KEY / AI_MODEL are empty
 GROQ_API_KEY=""
 GROQ_MODEL="llama-3.1-8b-instant"
 ```
