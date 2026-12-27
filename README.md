@@ -209,7 +209,7 @@ Krikbuzz Live uses a modern TypeScript-oriented technology stack.
 | Logging          | Pino           | 10.4.0                   |
 | AI Providers | Groq | Configurable |
 | Testing          | Vitest         | Repository dependency    |
-| Infrastructure   | Docker Compose | Configuration-based      |
+| Infrastructure   | Neon + Upstash | Managed cloud services   |
 | Frontend Hosting | Vercel         | —                        |
 
 ## 3.2 Why These Technologies Are Used
@@ -417,7 +417,6 @@ flowchart TB
     WEB --> WEBLIB["src/lib"]
 
     ROOT --> SEED["prisma/seed.ts"]
-    ROOT --> DOCKER["docker-compose.yml"]
     ROOT --> DEPLOY["deployment"]
 ```
 
@@ -509,7 +508,6 @@ krikbuzz-live/
 │
 ├── deployment/
 
-├── docker-compose.yml
 ├── package.json
 ├── bun.lock
 └── README.md
@@ -1428,7 +1426,7 @@ The following are the major engineering challenges addressed by the documented a
 - Separate environment files.
 - Validate API configuration using Zod.
 - Use frontend-specific public environment variables.
-- Use Docker Compose for local PostgreSQL and Redis.
+- Use Neon for managed PostgreSQL and Upstash for managed Redis.
 
 **Engineering lesson:** Configuration should be explicit, validated, and separated from source code.
 
@@ -1582,7 +1580,7 @@ bun run build:web
 | `API_HOST`        | API host binding             |
 | `AI_PROVIDER`     | AI provider selection        |
 | `AI_API_KEY`      | AI provider API key          |
-| `GROQ_API_KEY` | Groq credentials |
+| `GROQ_API_KEY`    | Groq credentials             |
 | `AI_MODEL`        | AI model                     |
 | `GROQ_MODEL`      | Groq model                   |
 | `AI_BASE_URL`     | Custom AI endpoint           |
@@ -1602,8 +1600,9 @@ bun run build:web
 API:
 
 ```env
-DATABASE_URL="postgresql://user:pass@localhost:5432/krikbuzz"
-REDIS_URL="redis://localhost:6379"
+DATABASE_URL="postgresql://user:password@ep-xxx.us-east-2.aws.neon.tech/dbname?sslmode=require&channel_binding=require"
+DIRECT_URL="postgresql://user:password@ep-xxx.us-east-2.aws.neon.tech/dbname?sslmode=require&channel_binding=require"
+REDIS_URL="rediss://default:password@xxx.upstash.io:6379"
 JWT_SECRET="replace-with-a-secure-random-secret"
 WEB_ORIGIN="http://localhost:3000"
 API_PORT=4000
