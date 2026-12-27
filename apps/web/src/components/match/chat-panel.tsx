@@ -391,8 +391,8 @@ export function ChatPanel({ matchId, user }: ChatPanelProps) {
                             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                                 <span className="text-muted-foreground">Sign in to join the conversation.</span>
                                 <div className="flex gap-2">
-                                    <Button size="sm" render={<Link href="/login" />}>Sign in</Button>
-                                    <Button size="sm" variant="outline" render={<Link href="/signup" />}>Join free</Button>
+                                    <Button size="sm" nativeButton={false} render={<Link href="/login" />}>Sign in</Button>
+                                    <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/signup" />}>Join free</Button>
                                 </div>
                             </div>
                         )}
@@ -469,3 +469,4 @@ export function ChatPanel({ matchId, user }: ChatPanelProps) {
         </div>
     );
 }
+

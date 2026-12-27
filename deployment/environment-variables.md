@@ -47,8 +47,7 @@ All backend variables are server-only. **Never** expose these to the frontend.
 | `AI_RATE_LIMIT_MAX` | No | AI rate limit max requests | `30` |
 | `AI_RATE_LIMIT_WINDOW_MS` | No | AI rate limit window in ms | `60000` |
 | `GROQ_API_KEY` | No | Groq API key fallback | `gsk_...` |
-| `GROQ_MODEL` | No | Groq model fallback | `llama-3.1-70b-versatile` |
-| `OPENAI_API_KEY` | No | OpenAI API key fallback | `sk-...` |
+| `GROQ_MODEL` | No | Groq model fallback | `llama-3.1-8b-instant` |
 
 ## Secret Rotation
 

@@ -8,7 +8,7 @@ import type {
 } from "../ai.types.js";
 import { LLMProvider } from "./llm.provider.js";
 
-const providerNameSchema = z.enum(["groq", "openai", "openai-compatible"]);
+const providerNameSchema = z.enum(["groq", "openai-compatible"]);
 
 const rawConfigSchema = z.object({
     provider: z.string().trim().optional(),
@@ -31,10 +31,6 @@ const defaultsByProvider: Record<
     groq: {
         baseUrl: "https://api.groq.com/openai/v1",
         model: "llama-3.1-8b-instant",
-    },
-    openai: {
-        baseUrl: "https://api.openai.com/v1",
-        model: "gpt-4o-mini",
     },
     "openai-compatible": {
         baseUrl: "",
@@ -85,9 +81,7 @@ export function resolveAIConfig(
     const fallbackKey =
         provider === "groq"
             ? readEnvValue("GROQ_API_KEY", env.GROQ_API_KEY)
-            : provider === "openai"
-              ? readEnvValue("OPENAI_API_KEY", env.OPENAI_API_KEY)
-              : undefined;
+            : undefined;
 
     const parsed = rawConfigSchema.safeParse({
         provider,

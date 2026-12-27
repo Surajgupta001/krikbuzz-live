@@ -311,10 +311,10 @@ export function SiteHeader() {
                         </div>
                     ) : !loading ? (
                         <div className="hidden items-center gap-2 sm:flex">
-                            <Button variant="ghost" size="sm" className="focus-ring" render={<Link href="/login" />}>
+                            <Button variant="ghost" size="sm" className="focus-ring" nativeButton={false} render={<Link href="/login" />}>
                                 Sign in
                             </Button>
-                            <Button size="sm" className="focus-ring font-semibold" render={<Link href="/signup" />}>
+                            <Button size="sm" className="focus-ring font-semibold" nativeButton={false} render={<Link href="/signup" />}>
                                 Join free
                             </Button>
                         </div>
@@ -383,10 +383,10 @@ export function SiteHeader() {
                     </nav>
                     {!user && !loading && (
                         <div className="mt-4 grid grid-cols-2 gap-2">
-                            <Button variant="outline" className="focus-ring" render={<Link href="/login" />}>
+                            <Button variant="outline" className="focus-ring" nativeButton={false} render={<Link href="/login" />}>
                                 Sign in
                             </Button>
-                            <Button className="focus-ring font-semibold" render={<Link href="/signup" />}>
+                            <Button className="focus-ring font-semibold" nativeButton={false} render={<Link href="/signup" />}>
                                 Join free
                             </Button>
                         </div>
@@ -396,3 +396,4 @@ export function SiteHeader() {
         </header>
     );
 }
+

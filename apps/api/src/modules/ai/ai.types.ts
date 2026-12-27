@@ -61,7 +61,7 @@ export interface AIProvider {
 }
 
 export interface AIProviderConfig {
-    provider: "groq" | "openai" | "openai-compatible";
+    provider: "groq" | "openai-compatible";
     apiKey: string;
     model: string;
     baseUrl: string;

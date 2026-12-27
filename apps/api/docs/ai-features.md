@@ -38,8 +38,7 @@ AI_RATE_LIMIT_WINDOW_MS=60000
 
 # Provider-specific fallbacks when AI_API_KEY / AI_MODEL are empty
 GROQ_API_KEY=""
-GROQ_MODEL=""
-OPENAI_API_KEY=""
+GROQ_MODEL="llama-3.1-8b-instant"
 ```
 
 Without a configured API key, AI-backed requests fail with `503 AI_NOT_CONFIGURED`; scoring and other non-AI APIs remain unaffected.

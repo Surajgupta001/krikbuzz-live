@@ -98,15 +98,15 @@ export default function HomePage() {
                             predictions, live chat and AI match intelligence — all in one place.
                         </p>
                         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-                            <Button size="lg" className="h-11 px-5 font-bold" render={<Link href="/matches" />}>
+                            <Button size="lg" className="h-11 px-5 font-bold" nativeButton={false} render={<Link href="/matches" />}>
                                 Explore matches <ArrowRight className="h-4 w-4" />
                             </Button>
                             {user ? (
-                                <Button size="lg" variant="outline" className="h-11 px-5" render={<Link href="/dashboard" />}>
+                                <Button size="lg" variant="outline" className="h-11 px-5" nativeButton={false} render={<Link href="/dashboard" />}>
                                     Open dashboard
                                 </Button>
                             ) : (
-                                <Button size="lg" variant="outline" className="h-11 px-5" render={<Link href="/signup" />}>
+                                <Button size="lg" variant="outline" className="h-11 px-5" nativeButton={false} render={<Link href="/signup" />}>
                                     Join the community
                                 </Button>
                             )}
@@ -139,7 +139,7 @@ export default function HomePage() {
                             Catch what&apos;s happening now or pick an upcoming game to follow.
                         </p>
                     </div>
-                    <Button variant="outline" size="sm" render={<Link href="/matches" />}>
+                    <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/matches" />}>
                         View all matches <ArrowRight className="h-3.5 w-3.5" />
                     </Button>
                 </div>
@@ -210,10 +210,10 @@ export default function HomePage() {
                             fellow fans and see how your engagement stacks up over time.
                         </p>
                         <div className="mt-6 flex flex-wrap gap-2">
-                            <Button render={<Link href="/predictions" />}>
+                            <Button nativeButton={false} render={<Link href="/predictions" />}>
                                 <Target className="h-4 w-4" /> Make a prediction
                             </Button>
-                            <Button variant="outline" render={<Link href="/statistics" />}>
+                            <Button variant="outline" nativeButton={false} render={<Link href="/statistics" />}>
                                 <BarChart3 className="h-4 w-4" /> Explore leaderboards
                             </Button>
                         </div>
@@ -237,3 +237,4 @@ export default function HomePage() {
         </main>
     );
 }
+

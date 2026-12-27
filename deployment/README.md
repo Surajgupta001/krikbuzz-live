@@ -100,11 +100,6 @@ krikbuzz-live/
 │   │   └── migration-guide.md
 │   └── monitoring/
 │       └── health-checks.md
-├── .github/
-│   └── workflows/
-│       ├── ci.yml
-│       └── deployment-checks.yml
-├── docker-compose.yml    # Local development only
 ├── vercel.json           # Vercel project config
 ├── .env.example          # Root template
 ├── package.json          # Bun workspace root

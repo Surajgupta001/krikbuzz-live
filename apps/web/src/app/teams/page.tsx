@@ -315,7 +315,7 @@ function TeamsContent() {
                                         {(team._count?.players ?? 0) === 1 ? "player" : "players"}
                                     </p>
                                     <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-                                        <Button size="sm" variant="outline" render={<Link href={`/teams/${team.id}`} />}>
+                                        <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/teams/${team.id}`} />}>
                                             View team
                                         </Button>
                                         {user?.role === "ADMIN" && (
@@ -360,3 +360,4 @@ export default function TeamsPage() {
         </Suspense>
     );
 }
+

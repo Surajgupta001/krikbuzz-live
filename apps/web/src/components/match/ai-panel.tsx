@@ -703,8 +703,8 @@ export function AiPanel({ match, role }: { match: MatchDetails; role: Role | nul
                                 icon={<Bot className="h-5 w-5" />}
                                 action={
                                     <div className="flex gap-2">
-                                        <Button size="sm" render={<Link href="/login" />}>Sign in</Button>
-                                        <Button size="sm" variant="outline" render={<Link href="/signup" />}>Join free</Button>
+                                        <Button size="sm" nativeButton={false} render={<Link href="/login" />}>Sign in</Button>
+                                        <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/signup" />}>Join free</Button>
                                     </div>
                                 }
                             />
@@ -904,3 +904,4 @@ function SummaryList({ title, items }: { title: string; items: string[] }) {
         </div>
     );
 }
+

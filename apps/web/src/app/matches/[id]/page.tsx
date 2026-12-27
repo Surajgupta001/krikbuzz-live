@@ -648,7 +648,7 @@ function MatchDetailsContent() {
         return (
             <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6">
                 <div className="mb-5 flex items-center gap-2">
-                    <Button variant="ghost" size="sm" render={<Link href="/matches" />}>
+                    <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/matches" />}>
                         <ArrowLeft className="h-3.5 w-3.5" /> Matches
                     </Button>
                 </div>
@@ -665,7 +665,7 @@ function MatchDetailsContent() {
                     onRetry={() => void loadMatch(true)}
                 />
                 <div className="mt-5 text-center">
-                    <Button variant="outline" render={<Link href="/matches" />}>
+                    <Button variant="outline" nativeButton={false} render={<Link href="/matches" />}>
                         <ArrowLeft className="h-3.5 w-3.5" /> Back to matches
                     </Button>
                 </div>
@@ -701,7 +701,7 @@ function MatchDetailsContent() {
         <main className="mx-auto w-full max-w-7xl space-y-6 px-4 py-7 sm:px-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
-                    <Button variant="ghost" size="sm" render={<Link href="/matches" />} className="-ml-2">
+                    <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/matches" />} className="-ml-2">
                         <ArrowLeft className="h-3.5 w-3.5" /> Matches
                     </Button>
                     <p className="mt-2 text-[10px] font-bold uppercase tracking-[0.22em] text-primary">
@@ -841,3 +841,4 @@ export default function MatchDetailsPage() {
         </Suspense>
     );
 }
+

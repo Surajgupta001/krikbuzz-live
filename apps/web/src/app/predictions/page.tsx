@@ -169,7 +169,7 @@ function PredictionsContent() {
                 <Button variant="outline" onClick={() => void loadHistory()} disabled={loading}>
                     <RefreshCw className={loading ? "h-4 w-4 animate-spin" : "h-4 w-4"} /> Refresh
                 </Button>
-                <Button render={<Link href="/matches" />}>
+                <Button nativeButton={false} render={<Link href="/matches" />}>
                     <Trophy className="h-4 w-4" /> Browse matches
                 </Button>
             </PageHeading>
@@ -238,7 +238,7 @@ function PredictionsContent() {
                     icon={<Target className="h-5 w-5" />}
                     action={
                         statusFilter === "ALL" ? (
-                            <Button render={<Link href="/matches" />}>
+                            <Button nativeButton={false} render={<Link href="/matches" />}>
                                 Find a match to predict <ArrowRight className="h-3.5 w-3.5" />
                             </Button>
                         ) : (
@@ -297,7 +297,7 @@ function PredictionsContent() {
                                         </p>
                                     )}
                                 </div>
-                                <Button variant="outline" size="sm" className="shrink-0" render={<Link href={`/matches/${prediction.matchId}`} />}>
+                                <Button variant="outline" size="sm" className="shrink-0" nativeButton={false} render={<Link href={`/matches/${prediction.matchId}`} />}>
                                     Open match <ArrowRight className="h-3.5 w-3.5" />
                                 </Button>
                             </CardContent>
@@ -325,3 +325,4 @@ export default function PredictionsPage() {
         </Suspense>
     );
 }
+

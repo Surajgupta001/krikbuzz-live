@@ -229,7 +229,7 @@ function ProfileContent() {
                                         {predictionStats?.pendingPredictions ?? engagement?.pendingPredictions ?? 0}
                                     </span>
                                 </div>
-                                <Button variant="outline" size="sm" className="w-full" render={<Link href="/predictions" />}>
+                                <Button variant="outline" size="sm" className="w-full" nativeButton={false} render={<Link href="/predictions" />}>
                                     View prediction history <ArrowRight className="h-3.5 w-3.5" />
                                 </Button>
                             </CardContent>
@@ -279,7 +279,7 @@ function ProfileContent() {
                                     <p className="text-sm text-muted-foreground">
                                         Make a prediction, join match chat or react to a match to get started.
                                     </p>
-                                    <Button size="sm" variant="outline" render={<Link href="/matches" />}>
+                                    <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/matches" />}>
                                         Explore matches <ArrowRight className="h-3.5 w-3.5" />
                                     </Button>
                                 </div>
@@ -341,3 +341,4 @@ export default function ProfilePage() {
         </Suspense>
     );
 }
+

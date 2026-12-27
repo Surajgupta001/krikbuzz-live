@@ -72,7 +72,7 @@ export default function LivePage() {
                         Refresh
                     </Button>
                     {user && (
-                        <Button render={<Link href="/predictions" />} className="focus-ring">
+                        <Button nativeButton={false} render={<Link href="/predictions" />} className="focus-ring">
                             <Users className="h-4 w-4" /> Make predictions
                         </Button>
                     )}
@@ -95,7 +95,7 @@ export default function LivePage() {
                     description="There are no matches currently in progress. Check the upcoming fixtures or explore completed results."
                     icon={<Activity className="h-5 w-5" />}
                     action={
-                        <Button render={<Link href="/matches" />} className="focus-ring">
+                        <Button nativeButton={false} render={<Link href="/matches" />} className="focus-ring">
                             <ArrowRight className="h-3.5 w-3.5" /> Browse all matches
                         </Button>
                     }

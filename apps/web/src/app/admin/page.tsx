@@ -159,7 +159,7 @@ function AdminContent() {
                     description="Your account does not have permission to use scoring, squad management, moderation or broadcast tools."
                     icon={<ShieldCheck className="h-5 w-5" />}
                     action={
-                        <Button variant="outline" render={<Link href="/dashboard" />}>
+                        <Button variant="outline" nativeButton={false} render={<Link href="/dashboard" />}>
                             Back to dashboard
                         </Button>
                     }
@@ -352,7 +352,7 @@ function AdminContent() {
                             </p>
                         </div>
                     </div>
-                    <Button variant="outline" render={<Link href="/matches" />}>
+                    <Button variant="outline" nativeButton={false} render={<Link href="/matches" />}>
                         Open matches <ArrowRight className="h-3.5 w-3.5" />
                     </Button>
                 </CardContent>
@@ -368,3 +368,4 @@ export default function AdminPage() {
         </Suspense>
     );
 }
+
