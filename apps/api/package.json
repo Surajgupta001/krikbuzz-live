@@ -5,15 +5,14 @@
     "type": "module",
     "scripts": {
         "dev": "tsx watch src/server.ts",
-        "build": "tsc -p tsconfig.json",
+        "build": "bunx prisma generate && tsc -p tsconfig.json",
         "test": "vitest run src",
         "start": "bun dist/server.js",
         "prisma": "bunx prisma",
         "db:generate": "bunx prisma generate",
         "db:push": "bunx prisma db push",
         "db:seed": "bun run prisma/seed.ts",
-        "db:studio": "bunx prisma studio",
-        "postinstall": "bunx prisma generate"
+        "db:studio": "bunx prisma studio"
     },
     "dependencies": {
         "@prisma/adapter-pg": "7",
