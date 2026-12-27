@@ -12,7 +12,8 @@
         "db:generate": "bunx prisma generate",
         "db:push": "bunx prisma db push",
         "db:seed": "bun run prisma/seed.ts",
-        "db:studio": "bunx prisma studio"
+        "db:studio": "bunx prisma studio",
+        "postinstall": "bunx prisma generate"
     },
     "dependencies": {
         "@prisma/adapter-pg": "7",
